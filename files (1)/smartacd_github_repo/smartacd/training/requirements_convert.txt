@@ -1,0 +1,3 @@
+# Only for converting model.h5 to TensorFlow.js. Easiest on Linux or Google Colab.
+# On Windows, tensorflowjs can fail on a helper package (uvloop), so it is kept separate.
+tensorflowjs==4.17.0

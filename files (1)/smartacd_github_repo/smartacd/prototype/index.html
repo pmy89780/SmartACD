@@ -1,0 +1,722 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SmartACD – ACD Glaucoma Screening</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f2236"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--ink:#0f2236;--mut:#5d6f82;--ln:#d9e0e7;--ac:#0e6b7d;--Low:#1f9d62;--Moderate:#c99700;--High:#e0691f;--Critical:#c8283c;--Uncal:#6b7a8a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1622;--card:#122234;--ink:#e6edf4;--mut:#93a5b8;--ln:#24384d;--ac:#4cc3d9}}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font:15px/1.5 'Bricolage Grotesque',system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 18px;background:var(--ink);color:var(--bg)}
+header b{font-size:20px;font-weight:800;letter-spacing:-.5px;margin-right:auto}header b i{font-style:normal;opacity:.6;font-weight:400;font-size:12px;margin-left:8px}
+header select,header label{font:inherit;font-size:13px}
+select,input,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:7px 10px;max-width:100%}
+button{cursor:pointer;background:var(--ac);color:#fff;border:0;font-weight:600}button.o{background:none;color:var(--ac);border:1px solid var(--ac)}button:disabled{opacity:.4}
+nav{display:flex;gap:2px;overflow-x:auto;padding:0 14px;background:var(--card);border-bottom:1px solid var(--ln)}
+nav a{padding:12px 14px;cursor:pointer;color:var(--mut);white-space:nowrap;border-bottom:3px solid transparent}nav a.on{color:var(--ink);border-color:var(--ac);font-weight:600}
+nav em{background:var(--Critical);color:#fff;border-radius:9px;padding:0 6px;font-size:11px;font-style:normal;margin-left:4px}
+main{max-width:1100px;margin:0 auto;padding:18px}
+.g2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}@media(max-width:760px){.g2{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:16px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:22px;letter-spacing:-.4px}h3{margin:0 0 8px;font-size:16px}.mut{color:var(--mut)}
+.stage{background:#000;border-radius:12px;min-height:260px;display:flex;align-items:center;justify-content:center;color:#9ab;text-align:center;padding:10px}
+canvas{max-width:100%;height:auto;touch-action:none;border-radius:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.pill{display:inline-block;padding:1px 10px;border-radius:12px;color:#fff;font-size:12px;font-weight:600}
+.big{font-size:44px;font-weight:800;letter-spacing:-2px;line-height:1}
+.bar{height:10px;border-radius:5px;background:var(--ln);overflow:hidden}.bar i{display:block;height:100%}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--ln)}th{color:var(--mut);font-weight:600}
+.tbl{overflow-x:auto}.ch{width:100%;height:auto}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.kpi div{background:var(--bg);border-radius:10px;padding:10px}.kpi b{display:block;font-size:26px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;z-index:9;max-width:90%}
+.rep{max-width:700px;margin:auto}
+@media print{header,nav,.np,#toast{display:none!important}body{background:#fff}.card{border:0}}
+</style></head><body>
+<header><b>SmartACD<i>ACD glaucoma screening</i></b>
+<select id="role" onchange="A.role=this.value;A.view=NAV[A.role][0];shell()"><option value="patient">Patient</option><option value="doctor">Doctor</option><option value="admin">Admin</option></select>
+<select id="who" onchange="A.pid=this.value;S.img=null;view()"></select>
+<select id="lang" onchange="A.lang=this.value;view()"><option value="en">English</option><option value="ta">தமிழ்</option><option value="hi">हिन्दी</option></select>
+<label><input type="checkbox" id="voice" checked> Voice guide</label></header>
+<nav id="nav"></nav><main id="app"></main><div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cv=document.createElement('canvas'),ctx=cv.getContext('2d');
+let S={img:null,orig:null,name:'',p:null,c:null,scale:null,manual:false,dir:1,side:0,rl:5,view:'profile',mode:'profile',vt:null,vb:null,bar:null,barSet:false,barDetected:false,clean:null,fb:{x:.85,y0:.15,y1:.85},tap:null,tapMode:false,via:'edge',drag:null,eye:'OD',asv:0};
+const MAXW=1100;
+function getScale(){return S.scale||cv.width/40;}
+
+function boxBlur(g,w,h,r){
+ const t=new Float32Array(w*h),o=new Float32Array(w*h);
+ for(let y=0;y<h;y++){let s=0,c=0;const b=y*w;
+  for(let x=-r;x<w;x++){const a=x+r,d=x-r-1;if(a<w){s+=g[b+a];c++;}if(d>=0){s-=g[b+d];c--;}if(x>=0)t[b+x]=s/c;}}
+ for(let x=0;x<w;x++){let s=0,c=0;
+  for(let y=-r;y<h;y++){const a=y+r,d=y-r-1;if(a<h){s+=t[a*w+x];c++;}if(d>=0){s-=t[d*w+x];c--;}if(y>=0)o[y*w+x]=s/c;}}
+ return o;}
+function pctl(vals,p){const hs=new Array(256).fill(0);vals.forEach(v=>hs[v|0]++);let a=0;for(let i=0;i<256;i++){a+=hs[i];if(a>vals.length*p)return i;}return 255;}
+function findPupil(g,w,h){
+ // stage 1: locate the eye as the largest dark blob
+ const x0=~~(w*.05),x1=~~(w*.85),y0=~~(h*.15),y1=~~(h*.85),v=[];
+ for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2)v.push(g[y*w+x]);
+ const th=pctl(v,.05),st=4,gw=Math.ceil(w/st),gh=Math.ceil(h/st),lab=new Int32Array(gw*gh);
+ let best=null,id=0;
+ for(let gy=~~(y0/st);gy<y1/st;gy++)for(let gx=~~(x0/st);gx<x1/st;gx++){
+  const k=gy*gw+gx;if(lab[k]||g[gy*st*w+gx*st]>th)continue;
+  id++;const q=[k];lab[k]=id;let sx=0,sy=0,c=0;
+  while(q.length){const t=q.pop(),tx=t%gw,ty=(t/gw)|0;sx+=tx;sy+=ty;c++;
+   for(const[ax,ay]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=tx+ax,ny=ty+ay;
+    if(nx<0||ny<0||nx>=gw||ny>=gh)continue;const nk=ny*gw+nx;
+    if(lab[nk]||g[ny*st*w+nx*st]>th)continue;lab[nk]=id;q.push(nk);}}
+  if(!best||c>best.c)best={c,x:sx/c*st,y:sy/c*st};}
+ if(!best)best={c:0,x:w/2,y:h/2};
+ // stage 2: dark core of the iris/pupil inside a window around the eye (thin lashes/liner removed by erosion)
+ const R=Math.round(w*.19),ax=Math.max(0,Math.round(best.x-R)),bx=Math.min(w,Math.round(best.x+R)),ay=Math.max(0,Math.round(best.y-R)),by=Math.min(h,Math.round(best.y+R)),ww=bx-ax,wh=by-ay;
+ const wv=[];for(let y=0;y<wh;y++)for(let x=0;x<ww;x++)wv.push(g[(ay+y)*w+ax+x]);
+ const th2=pctl(wv,.20),er=Math.max(2,Math.round(w*.011)),m=new Uint8Array(ww*wh);
+ for(let i=0;i<ww*wh;i++)m[i]=wv[i]<=th2?1:0;
+ const e1=new Uint8Array(ww*wh),e2=new Uint8Array(ww*wh),L=2*er+1;
+ for(let y=0;y<wh;y++){const p=new Int32Array(ww+1);for(let x=0;x<ww;x++)p[x+1]=p[x]+m[y*ww+x];
+  for(let x=er;x<ww-er;x++)if(p[x+er+1]-p[x-er]==L)e1[y*ww+x]=1;}
+ for(let x=0;x<ww;x++){const p=new Int32Array(wh+1);for(let y=0;y<wh;y++)p[y+1]=p[y]+e1[y*ww+x];
+  for(let y=er;y<wh-er;y++)if(p[y+er+1]-p[y-er]==L)e2[y*ww+x]=1;}
+ const lb=new Int32Array(ww*wh);let top=null,nid=0;
+ for(let s=0;s<ww*wh;s++){if(!e2[s]||lb[s])continue;nid++;lb[s]=nid;const q=[s];let sx=0,sy=0,c=0;
+  while(q.length){const t=q.pop(),tx=t%ww,ty=(t/ww)|0;sx+=tx;sy+=ty;c++;
+   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=tx+dx,ny=ty+dy;if(nx<0||ny<0||nx>=ww||ny>=wh)continue;const k=ny*ww+nx;if(!e2[k]||lb[k])continue;lb[k]=nid;q.push(k);}}
+  if(!top||c>top.c)top={c,x:sx/c,y:sy/c};}
+ if(!top)return{x:best.x,y:best.y,r:w*.04,dia:w*.1};
+ const dia=2*Math.sqrt(top.c/Math.PI)+2*er;
+ return{x:ax+top.x,y:ay+top.y,r:dia/4,dia};
+}
+function isY(d,i){return d[i]>170&&d[i+1]>150&&d[i+2]<120&&d[i]-d[i+2]>110}
+function ruler(d,w,h){const col=new Int32Array(w);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(isY(d,4*(y*w+x)))col[x]++;
+ let bx=0;for(let x=0;x<w;x++)if(col[x]>col[bx])bx=x;if(col[bx]<h*.08)return null;let y0=h,y1=-1;
+ for(let x=Math.max(0,bx-8);x<=Math.min(w-1,bx+8);x++)for(let y=0;y<h;y++)if(isY(d,4*(y*w+x))){if(y<y0)y0=y;if(y>y1)y1=y}
+ return y1-y0>h*.1?{x:bx,y0,y1,len:y1-y0}:null}
+function comps(m,gw,gh,minc){const lab=new Int32Array(gw*gh),out=[];let id=0;
+ for(let s=0;s<gw*gh;s++){if(!m[s]||lab[s])continue;id++;lab[s]=id;const q=[s],px=[];
+  while(q.length){const t=q.pop(),tx=t%gw,ty=(t/gw)|0;px.push(t);
+   for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=tx+a,ny=ty+b;if(nx<0||ny<0||nx>=gw||ny>=gh)continue;const k=ny*gw+nx;if(!m[k]||lab[k])continue;lab[k]=id;q.push(k)}}
+  if(px.length>=minc)out.push(px)}return out}
+function locate(d,g,w,h){const st=3,gw=Math.ceil(w/st),gh=Math.ceil(h/st),m=new Uint8Array(gw*gh);
+ for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const X=x*st,Y=y*st;if(X<6||Y<h*.1||Y>h*.9)continue;const i=4*(Y*w+X),mx=Math.max(d[i],d[i+1],d[i+2]),mn=Math.min(d[i],d[i+1],d[i+2]);if(mx>170&&(mx-mn)/(mx+1)<.22)m[y*gw+x]=1}
+ const cs=comps(m,gw,gh,40).sort((a,b)=>b.length-a.length);if(!cs.length)return null;
+ const sc=cs[0];let x0=1e9,x1=-1,cy=0;const scl=new Uint8Array(gw*gh);sc.forEach(t=>{const x=t%gw,y=(t/gw)|0;scl[t]=1;x0=Math.min(x0,x);x1=Math.max(x1,x);cy+=y});cy=cy/sc.length*st;x0*=st;x1*=st;
+ const ax=Math.max(0,Math.round(x0-.25*w)),bx=Math.min(w,Math.round(x1+.3*w)),ay=Math.max(0,Math.round(cy-.15*h)),by=Math.min(h,Math.round(cy+.15*h));
+ const vals=[];for(let y=ay;y<by;y+=3)for(let x=ax;x<bx;x+=3)if(!scl[((y/st)|0)*gw+((x/st)|0)])vals.push(g[y*w+x]);
+ const th=pctl(vals,.40),dm=new Uint8Array(gw*gh),er=2;
+ for(let y=(ay/st)|0;y<by/st;y++)for(let x=(ax/st)|0;x<bx/st;x++){const k=y*gw+x;if(!scl[k]&&g[y*st*w+x*st]<=th)dm[k]=1}
+ const e=new Uint8Array(gw*gh);for(let y=er;y<gh-er;y++)for(let x=er;x<gw-er;x++){let ok=1;for(let a=-er;a<=er&&ok;a++)for(let b=-er;b<=er;b++)if(!dm[(y+a)*gw+x+b]){ok=0;break}e[y*gw+x]=ok}
+ let best=null;for(const c of comps(e,gw,gh,12)){let sx=0,sy=0;c.forEach(t=>{sx+=t%gw;sy+=(t/gw)|0});sx=sx/c.length*st;sy=sy/c.length*st;
+  const dx=sx<x0?x0-sx:sx>x1?sx-x1:0;if(dx>.22*w)continue;const s=c.length/(1+dx/w*4);if(!best||s>best.s)best={s,x:sx,y:sy}}
+ if(!best)return null;const dir=best.x>(x0+x1)/2?1:-1,yr=Math.round(best.y);
+ let xl=Math.round(best.x);while(xl>0&&xl<w-1&&!scl[((yr/st)|0)*gw+((xl/st)|0)])xl-=dir;if(xl<=0||xl>=w-1)xl=Math.round(dir>0?x1:x0);
+ let mg=0;const gr=[];for(let x=xl+dir*Math.round(.05*w);x>2&&x<w-3&&Math.abs(x-xl)<.3*w;x+=dir){let s=0;for(let k=-3;k<=3;k++){const r=Math.min(h-1,Math.max(0,yr+k));s+=g[r*w+x+dir*2]-g[r*w+x-dir*2]}const q=Math.abs(s/7);gr.push([x,q]);if(q>mg)mg=q}
+ if(!gr.length)return null;let apex=gr[0][0];for(const[x,q]of gr)if(q>mg*.6){apex=x;break}
+ return{dir,y:yr,xl,apex,px:Math.round((xl+apex)/2),iris:Math.abs(apex-xl)}}
+
+function detect(){
+ const w=cv.width,h=cv.height,o=document.createElement('canvas');o.width=w;o.height=h;
+ const oc=o.getContext('2d');oc.drawImage(S.img,0,0,w,h);
+ const d=oc.getImageData(0,0,w,h).data;let g=new Float32Array(w*h);
+ for(let i=0;i<w*h;i++)g[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];
+ g=boxBlur(g,w,h,Math.max(2,Math.round(w*.004)));
+ const L=locate(d,g,w,h),RL=ruler(d,w,h);
+ if(L&&L.dir==S.dir){S.p={x:L.px,y:L.y};S.pr=L.iris/4;S.apex=L.apex;S.c={x:L.apex,y:L.y};S.edge=9;S.loc=1;S.iw=L.iris;S.scale=RL?RL.len/(S.rl*10):L.iris/9;S.sc=RL?'ruler':'iris';S.rul=RL;return render()}
+ S.loc=0;S.sc='pupil';S.rul=null;
+ const P=findPupil(g,w,h);
+ S.p={x:P.x,y:P.y};S.pr=P.r;
+ if(!S.manual)S.scale=Math.max(2,P.dia/9.5);
+ const dir=S.dir,row=Math.round(S.p.y);let maxg=0;const gr=[];
+ for(let x=Math.round(S.p.x+dir*S.pr*1.3);x>2&&x<w-3;x+=dir){
+  let s=0;for(let yy=-3;yy<=3;yy++){const r=Math.min(h-1,Math.max(0,row+yy));s+=g[r*w+x+dir*2]-g[r*w+x-dir*2];}
+  const q=Math.abs(s/7);gr.push([x,q]);if(q>maxg)maxg=q;}
+ let apex=gr.length?gr[0][0]:S.p.x+dir*S.pr*2;
+ for(const[x,q]of gr){if(q>maxg*.6){apex=x;break;}}
+ S.edge=maxg/(gr.reduce((a,b)=>a+b[1],0)/(gr.length||1)+1e-3);S.apex=apex;placeCC();
+}
+function detectOld(){
+ const w=cv.width,h=cv.height;
+ const o=document.createElement('canvas');o.width=w;o.height=h;
+ const oc=o.getContext('2d');oc.filter='blur(3px)';oc.drawImage(S.img,0,0,w,h);
+ const d=oc.getImageData(0,0,w,h).data;
+ const g=new Float32Array(w*h);
+ for(let i=0;i<w*h;i++)g[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];
+ // central search region
+ const x0=Math.round(w*.15),x1=Math.round(w*.85),y0=Math.round(h*.15),y1=Math.round(h*.85);
+ const hist=new Array(256).fill(0);let n=0;
+ for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){hist[g[y*w+x]|0]++;n++;}
+ let acc=0,th=0;for(let i=0;i<256;i++){acc+=hist[i];if(acc>n*.05){th=i;break;}}
+ // connected components on a step-4 grid
+ const st=4,gw=Math.ceil(w/st),gh=Math.ceil(h/st),lab=new Int32Array(gw*gh);
+ let best=null,id=0;
+ for(let gy=Math.floor(y0/st);gy<y1/st;gy++)for(let gx=Math.floor(x0/st);gx<x1/st;gx++){
+  const k=gy*gw+gx;if(lab[k]||g[gy*st*w+gx*st]>th)continue;
+  id++;const q=[k];lab[k]=id;let sx=0,sy=0,c=0,minx=1e9,maxx=-1;
+  while(q.length){const t=q.pop(),tx=t%gw,ty=(t/gw)|0;sx+=tx;sy+=ty;c++;minx=Math.min(minx,tx);maxx=Math.max(maxx,tx);
+   for(const[ax,ay]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=tx+ax,ny=ty+ay;
+    if(nx<0||ny<0||nx>=gw||ny>=gh)continue;const nk=ny*gw+nx;
+    if(lab[nk]||g[ny*st*w+nx*st]>th)continue;lab[nk]=id;q.push(nk);}}
+  const cx=sx/c*st,cy=sy/c*st,dist=Math.hypot(cx-w/2,cy-h/2)/w;
+  const score=c*(1-dist);
+  if(!best||score>best.score)best={score,cx,cy,r:(maxx-minx+1)*st/2};
+ }
+ if(!best)best={cx:w/2,cy:h/2,r:w/20};
+ S.p={x:best.cx,y:best.cy};S.pr=best.r;
+ // corneal apex: strongest outer edge along pupil row in the projecting direction
+ const dir=+$('side').value,row=Math.round(S.p.y);
+ let maxg=0;const gr=[];
+ const start=Math.round(S.p.x+dir*S.pr*1.3);
+ for(let x=start;x>2&&x<w-3;x+=dir){
+  let s=0;for(let yy=-3;yy<=3;yy++){const r=Math.min(h-1,Math.max(0,row+yy));s+=g[r*w+x+dir*2]-g[r*w+x-dir*2];}
+  const v=Math.abs(s/7);gr.push([x,v]);if(v>maxg)maxg=v;}
+ let apex=gr.length?gr[0][0]:S.p.x+dir*S.pr*2;
+ for(const[x,v]of gr){if(v>maxg*.6){apex=x;break;}}
+ S.apex=apex;
+ placeCC();
+}
+function placeCC(){
+ const dir=+$('side').value,R=7.8*getScale();
+ S.c={x:S.apex-dir*R,y:S.p.y};render();
+}
+/* ---------- data ---------- */
+const K='glaucoband3',DEF={t:[25,50,75],off:0,price:49};
+const day=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
+function risk(acd,u,t){t=t||D.set.t;let p=Math.max(0,Math.min(1,(3.4-acd)/1.4))*75;p+=(u.a>=60?8:u.a>=40?4:0)+(u.hy?8:0)+(u.fh?8:0);p=Math.min(99,Math.round(p));return{pct:p,cat:p<t[0]?'Low':p<t[1]?'Moderate':p<t[2]?'High':'Critical'}}
+function seed(){return{P:[],M:[],N:[],AP:[],AL:[],C:[],set:DEF}}
+let D;try{D=JSON.parse(localStorage.getItem(K))}catch(e){}
+if(!D)D=seed();
+function persist(){try{localStorage.setItem(K,JSON.stringify(D))}catch(e){D.M.forEach(m=>{delete m.th;delete m.ann});try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}}}
+addEventListener('storage',e=>{if(e.key==K&&e.newValue){D=JSON.parse(e.newValue);shell();toast('Updated from another tab/device session')}});
+const A={role:'patient',view:'screen',pid:'',lang:'en',sel:null,rep:null};
+const NAV={patient:['screen','history','appts','about'],doctor:['screen','patients','alerts','compare','model','appts','about'],admin:['analytics','records','settings','billing','about']};
+const L={en:{screen:'Screen',history:'My history',appts:'Appointments',about:'About',patients:'Patients',alerts:'Alerts',compare:'Compare devices',model:'AI model',records:'Patient records',analytics:'Analytics',settings:'Settings',billing:'Billing'},
+ ta:{screen:'ஸ்கேன்',history:'என் வரலாறு',appts:'சந்திப்புகள்',about:'பற்றி'},hi:{screen:'स्कैन',history:'मेरा इतिहास',appts:'अपॉइंटमेंट',about:'जानकारी'}};
+const lb=k=>(L[A.lang][k]||L.en[k]);
+const VO={en:['Hold the phone steady, two to four centimetres from the eye. Align the yellow line with the corneal apex.',(x,c)=>`Anterior chamber depth ${x} millimetres. ${c} risk.`],
+ ta:['தொலைபேசியை கண்ணிலிருந்து இரண்டு முதல் நான்கு சென்டிமீட்டர் தூரத்தில் நிலையாகப் பிடிக்கவும்.',(x,c)=>`முன்புற அறை ஆழம் ${x} மில்லிமீட்டர். ${c} ஆபத்து.`],
+ hi:['फ़ोन को आँख से दो से चार सेंटीमीटर दूर स्थिर पकड़ें।',(x,c)=>`पूर्वकाल कक्ष गहराई ${x} मिलीमीटर। जोखिम ${c}।`]};
+function say(t){if(!$('voice').checked||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang={en:'en-IN',ta:'ta-IN',hi:'hi-IN'}[A.lang];speechSynthesis.speak(u)}
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3500)}
+const usr=(id)=>D.P.find(p=>p.id==(id||A.pid))||D.P[0],pill=c=>`<span class="pill" style="background:var(--${c})">${c}</span>`;
+const mine=id=>D.M.filter(m=>m.pid==id).sort((a,b)=>a.ts<b.ts?-1:1);
+/* ---------- shell ---------- */
+function shell(){
+ if(!D.P.find(p=>p.id==A.pid))A.pid=D.P[0]?D.P[0].id:'';$('role').value=A.role;$('who').style.display=A.role=='patient'?'':'none';
+ $('who').innerHTML=D.P.map(p=>`<option value="${p.id}">${esc(p.n)} (${p.id})</option>`).join('');$('who').value=A.pid;
+ if(!NAV[A.role].includes(A.view))A.view=NAV[A.role][0];
+ view()}
+function view(){
+ const un=D.AL.filter(a=>!a.read).length;
+ $('nav').innerHTML=NAV[A.role].map(k=>`<a class="${A.view==k?'on':''}" onclick="A.view='${k}';A.rep=null;view()">${lb(k)}${k=='alerts'&&un?`<em>${un}</em>`:''}</a>`).join('');
+ const emp=!D.P.length&&['screen','history'].includes(A.view);
+ $('app').innerHTML=A.rep?vReport():emp?vEmpty():V[A.view]();
+ if(A.view=='screen'&&!A.rep&&!emp)mountScreen();
+ if(A.rep)mountQR()}
+/* ---------- screening ---------- */
+const GUIDE=['Fix the phone in the cardboard model so the camera looks at the eye from the side. Keep the transparent ruler upright beside the eye.','Open Live camera + scale (or Capture/Upload). A vertical scale bar like the reference photos is drawn on the picture.','Drag the blue ends of the scale bar onto the ruler\u2019s 0 and 5 cm marks (or choose 4 cm) so the scale is exact. A photo that already shows a yellow bar is read automatically.','The app measures by itself: pupil centre to the corneal surface, with the vertical line at the iris plane. Drag any dot to correct it.','Save. Risk needs calibration against IOLMaster before it is shown for side-profile photos.'];
+V={};
+V.screen=()=>{const u=usr();return`<div class="g2"><div><div class="stage" id="stage"><span id="empty">Take or upload a temporal side-view eye photo to begin.</span></div>
+<p class="mut np">Drag the green/red markers to fine-tune. Everything is processed in your browser; images are not uploaded.</p></div>
+<div><div class="card"><h2>${lb('screen')}</h2>
+${A.role!='patient'?`<div class="row"><select onchange="A.pid=this.value;view()">${D.P.map(p=>`<option value="${p.id}" ${p.id==A.pid?'selected':''}>${esc(p.n)}</option>`).join('')}</select></div>`:`<p class="mut">${esc(u.n)} · ${u.a} y · ${u.id}</p>`}
+<div class="row"><select id="vw" onchange="S.view=this.value;S.img&&run()"><option value="profile">Side profile (cardboard model)</option><option value="front">Front view (pupil to apex)</option></select></div>
+<div class="row"><select id="eye"><option>OD</option><option>OS</option></select><select id="side"><option value="0">Cornea side: auto</option><option value="1">Cornea points right</option><option value="-1">Cornea points left</option></select></div>
+<div class="row"><label><button type="button" onclick="$('cam').click()">📷 Capture</button></label><button class="o" onclick="$('upl').click()">Upload</button><button class="o" onclick="openCam()">🎥 Live camera + scale</button><button class="o" onclick="dlImg()">Download image</button><button class="o" onclick="S.tapMode=true;toast('Tap the eye (pupil or iris) in the picture')">👆 Tap the eye</button><button class="o" id="redo" disabled onclick="run()">Re-detect</button><button class="o" onclick="say(VO[A.lang][0])">🔊 Guide</button></div>
+<label class="np"><input type="checkbox" ${S.asv?'checked':''} onchange="S.asv=this.checked"> Auto-save result when confident</label>
+<label class="np">Scale bar length in photo (4 or 5 cm) <input type="number" value="${S.rl}" min="1" step=".5" style="width:70px" onchange="S.rl=+this.value||5;S.img&&run()"></label>
+<input id="cam" type="file" accept="image/*" capture="environment" hidden onchange="load(this.files[0])"><input id="upl" type="file" accept="image/*" hidden onchange="load(this.files[0])">
+<div id="res" class="mut">Result appears here (about 30 s end to end).</div></div>
+<div class="card"><h3>Steps</h3><ol style="padding-left:18px;margin:0">${GUIDE.map(g=>`<li>${g}</li>`).join('')}</ol></div></div></div>`};
+function mountScreen(){$('stage').appendChild(cv);cv.hidden=!S.img;if(S.img)$('empty').hidden=true;$('side').value=S.side;$('vw').value=S.view;$('eye').value=S.eye;
+ $('side').onchange=()=>{S.side=+$('side').value;S.img&&run()};$('eye').onchange=()=>S.eye=$('eye').value;$('redo').disabled=!S.img;if(S.img)render();else say(VO[A.lang][0])}
+function load(f){if(!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,MAXW/im.width);cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);S.img=im;S.manual=false;S.scale=null;S.p=null;cv.hidden=false;ctx.drawImage(im,0,0,cv.width,cv.height);$('empty').hidden=true;$('redo').disabled=false;S.t0=Date.now();run()};im.onerror=()=>toast('Could not read this image. Try a JPG or PNG photo.');im.src=fr.result};fr.onerror=()=>toast('Could not read this file.');fr.readAsDataURL(f)}
+const curMM=()=>Math.abs(S.p.x-S.c.x)/getScale()+D.set.off;
+function render(){if(!S.img||!S.p)return;const w=cv.width,h=cv.height,u=w/900,y=S.p.y,mm=curMM();
+ ctx.clearRect(0,0,w,h);ctx.drawImage(S.img,0,0,w,h);ctx.save();ctx.lineWidth=2.5*u;ctx.strokeStyle=ctx.fillStyle='#ffe600';ctx.shadowColor='#000';ctx.shadowBlur=3*u;
+ ctx.beginPath();ctx.moveTo(S.p.x,y);ctx.lineTo(S.c.x,y);ctx.moveTo(S.apex,y-45*u);ctx.lineTo(S.apex,y+45*u);ctx.stroke();
+ ctx.font='bold '+26*u+'px sans-serif';[[S.p.x,S.dir],[S.c.x,-S.dir]].forEach(([x,s])=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+s*16*u,y-7*u);ctx.lineTo(x+s*16*u,y+7*u);ctx.fill()});
+ if(S.rul){ctx.strokeStyle='#00e5ff';ctx.beginPath();ctx.moveTo(S.rul.x,S.rul.y0);ctx.lineTo(S.rul.x,S.rul.y1);ctx.stroke();ctx.strokeStyle='#ffe600'}
+ ctx.textAlign=S.dir>0?'left':'right';ctx.fillText((mm/10).toFixed(2)+' cm',S.dir>0?Math.max(S.p.x,S.c.x)+16*u:Math.min(S.p.x,S.c.x)-16*u,y+9*u);ctx.textAlign='left';ctx.shadowBlur=0;
+ [[S.p,'#3cff78'],[S.c,'#ff5050']].forEach(([p,c])=>{ctx.strokeStyle=c;ctx.beginPath();ctx.arc(p.x,p.y,9*u,0,7);ctx.stroke()});ctx.restore();showRes(1)}
+function showRes(sp){const e=$('res');if(!e||!S.p)return;const u=usr(),acd=+curMM().toFixed(2),r=rk(acd,u);
+ e.innerHTML=`<div class="row"><div class="big">${acd.toFixed(2)}<small style="font-size:16px"> mm</small></div>${pill(r.cat)}<span>${r.pct}% risk${r.ai?' (TF model)':''}</span></div><div class="bar"><i style="width:${r.pct}%;background:var(--${r.cat})"></i></div>
+ ${twin(acd,r.cat)}${S.conf===0?'<p style="color:var(--High)">⚠ Check the markers: the green dot should sit on the pupil centre and the red dot on the edge of the cornea. Drag the red dot if it is off, or retake the photo.</p>':''}<p class="mut">${S.side?'':`Cornea side auto-detected (${S.dir>0?'right':'left'}). `}Normal ACD ≈ 2.5–3.5 mm. ${rec(r.cat)} Scale: ${S.sc=='ruler'?'from the ruler in the photo.':'estimated (no ruler found); include a ruler for accuracy.'}</p>${S.ai?`<p>CNN suggests <b>${S.ai.mm.toFixed(2)} mm</b> <button class="o" onclick="useAI()">Use CNN markers</button></p>`:''}<button onclick="save()">Save to ${esc(u.n.split(' ')[0])}'s records</button>`;
+ if(sp&&S.t0){S.t0=0;say(VO[A.lang][1](acd.toFixed(1),r.cat))}}
+const rec=c=>({Uncal:'Calibrate against IOLMaster before using the risk score.',Low:'Routine re-screen in 12 months.',Moderate:'Re-screen in 3–6 months; consider clinical review.',High:'Refer to an ophthalmologist for gonioscopy / AS-OCT and IOP check.',Critical:'Urgent ophthalmology referral.'})[c];
+function save(){const u=usr(),acd=+curMM().toFixed(2),r=rk(acd,u),t=document.createElement('canvas');t.width=320;t.height=Math.round(320*cv.height/cv.width);t.getContext('2d').drawImage(S.img,0,0,t.width,t.height);
+ const m={id:'m'+Date.now(),pid:u.id,eye:S.eye,acd,pct:r.pct,cat:r.cat,ts:day(0),th:t.toDataURL('image/jpeg',.5),k:[S.p.x/cv.width,S.p.y/cv.height,S.c.x/cv.width],dir:S.dir};D.M.push(m);
+ if(r.pct>=D.set.t[1]){D.AL.push({id:'l'+Date.now(),pid:u.id,ts:day(0),msg:`${r.cat} risk (ACD ${acd.toFixed(2)} mm)`,read:0});toast(`Saved. ${r.cat} risk: alert sent to doctor.`)}else toast('Saved.');
+ persist();A.view=A.role=='patient'?'history':'screen';if(A.role!='patient'){A.rep=m.id}view()}
+cv.onpointerdown=e=>{if(!S.p)return;const q=pos(e),u=cv.width/900;const dp=Math.hypot(q.x-S.p.x,q.y-S.p.y),dc=Math.hypot(q.x-S.c.x,q.y-S.p.y);S.drag=Math.min(dp,dc)<60*u?(dp<=dc?'p':'c'):null;if(S.drag)cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!S.drag)return;const q=pos(e);if(S.drag=='p'){S.p.x=q.x;S.p.y=q.y;S.c.y=q.y}else{S.c.x=q.x;S.apex=q.x}render()};cv.onpointerup=()=>S.drag=null;
+function pos(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height}}
+/* ---------- history / report ---------- */
+function chart(ms){if(!ms.length)return'<p class="mut">No scans yet.</p>';const W=520,H=210,p=34,lo=1.5,hi=4,x=i=>p+(ms.length<2?(W-2*p)/2:i*(W-2*p)/(ms.length-1)),y=v=>H-p-(v-lo)/(hi-lo)*(H-2*p);
+ return`<svg viewBox="0 0 ${W} ${H}" class="ch"><rect x="${p}" y="${y(3.5)}" width="${W-2*p}" height="${y(2.5)-y(3.5)}" fill="var(--Low)" opacity=".15"/><text x="${p+4}" y="${y(3.5)+12}" font-size="10" fill="var(--mut)">normal 2.5–3.5 mm</text>
+ ${[2,3,4].map(v=>`<text x="4" y="${y(v)+3}" font-size="10" fill="var(--mut)">${v} mm</text>`).join('')}<polyline fill="none" stroke="var(--ac)" stroke-width="3" points="${ms.map((m,i)=>x(i)+','+y(m.acd)).join(' ')}"/>
+ ${ms.map((m,i)=>`<circle cx="${x(i)}" cy="${y(m.acd)}" r="5" fill="var(--${m.cat})"/><text x="${x(i)}" y="${H-8}" font-size="10" text-anchor="middle" fill="var(--mut)">${m.ts.slice(5)}</text>`).join('')}</svg>`}
+function pdetail(id,doc){const u=usr(id),ms=mine(id),ns=D.N.filter(n=>n.pid==id);
+ return`<div class="card"><h2>${esc(u.n)} <small class="mut">${u.id} · ${u.a} y · ${u.s}${u.hy?' · hyperopic':''}${u.fh?' · family history':''}</small></h2>${chart(ms)}
+ <div class="tbl"><table><tr><th>Date</th><th>Eye</th><th>ACD</th><th>Risk</th><th>Confirmed dx</th><th></th></tr>${ms.slice().reverse().map(m=>`<tr><td>${m.ts}</td><td>${m.eye}</td><td>${m.acd.toFixed(2)} mm</td><td>${pill(m.cat)} ${m.pct}%</td><td>${doc?`<select onchange="setGT('${m.id}',this.value)"><option value="">–</option>${['Low','Moderate','High','Critical'].map((c,i)=>`<option value="${i}" ${m.gt===i?'selected':''}>${c}</option>`).join('')}</select>`:(m.gt!=null?['Low','Moderate','High','Critical'][m.gt]:'')}</td><td><a href="#" onclick="A.rep='${m.id}';view();return false">Report</a></td></tr>`).join('')}</table></div>
+ <div class="row np"><button class="o" onclick="csv('${id}')">Export CSV</button></div></div>
+ <div class="card"><h3>Doctor notes &amp; prescriptions</h3>${ns.map(n=>`<p><b>${n.k}</b> <span class="mut">${n.ts}</span><br>${esc(n.t)}</p>`).join('')||'<p class="mut">None yet.</p>'}
+ ${doc?`<div class="row"><select id="nk"><option>Note</option><option>Prescription</option></select><input id="nt" placeholder="Write a note…" style="flex:1"><button onclick="addNote('${id}')">Add</button></div>`:''}</div>`}
+V.history=()=>pdetail(A.pid,0);
+function addNote(id){const t=$('nt').value.trim();if(!t)return;D.N.push({pid:id,ts:day(0),k:$('nk').value,t});persist();view()}
+function csv(id){const r=['date,patient,eye,acd_mm,risk_pct,category',...D.M.filter(m=>!id||m.pid==id).map(m=>[m.ts,m.pid,m.eye,m.acd,m.pct,m.cat].join(','))];const a=document.createElement('a');a.href='data:text/csv,'+encodeURIComponent(r.join('\n'));a.download='glaucoband.csv';a.click()}
+function vReport(){const m=D.M.find(x=>x.id==A.rep),u=usr(m.pid);return`<div class="card rep"><div class="row np"><button class="o" onclick="A.rep=null;view()">← Back</button><button onclick="print()">Print / Save PDF</button></div>
+ <h2>SmartACD screening report</h2><p class="mut">${m.ts} · Eye ${m.eye}</p><p><b>${esc(u.n)}</b> · ${u.a} y · ${u.s} · ID ${u.id}</p>
+ <div class="row"><div class="big">${m.acd.toFixed(2)}<small style="font-size:16px"> mm</small></div>${pill(m.cat)}<b>${m.pct}% risk</b></div><div class="bar"><i style="width:${m.pct}%;background:var(--${m.cat})"></i></div>
+ ${twin(m.acd,m.cat)}<p>${rec(m.cat)}</p>${(m.ann||m.th)?`<img src="${m.ann||m.th}" alt="scan" style="max-width:420px;border-radius:8px">`:''}${chart(mine(u.id))}
+ <div class="row"><div id="qr"></div><span class="mut">Patient ID QR: ${u.id}. Share with your doctor.</span></div>
+ <p class="mut">Screening aid only; not a diagnosis. Confirm with IOP, gonioscopy and AS-OCT.</p></div>`}
+function mountQR(){try{const q=qrcode(0,'M');q.addData(`${A.rep}|${D.M.find(x=>x.id==A.rep).pid}`);q.make();$('qr').innerHTML=q.createSvgTag(4)}catch(e){}}
+/* ---------- doctor ---------- */
+V.patients=()=>{if(A.sel)return`<button class="o np" onclick="A.sel=null;view()">← Patients</button>`+pdetail(A.sel,1);
+ return`<div class="card"><h2>Patients</h2><div class="tbl"><table><tr><th>ID</th><th>Name</th><th>Age</th><th>Last ACD</th><th>Risk</th><th></th></tr>${D.P.map(p=>{const l=mine(p.id).pop();return`<tr><td>${p.id}</td><td>${esc(p.n)}</td><td>${p.a}</td><td>${l?l.acd.toFixed(2):'–'}</td><td>${l?pill(l.cat):'–'}</td><td><a href="#" onclick="A.sel='${p.id}';view();return false">Open</a></td></tr>`}).join('')}</table></div></div>
+ <div class="card"><h3>Add patient</h3><div class="row"><input id="pn" placeholder="Name"><input id="pa" type="number" placeholder="Age" style="width:80px"><select id="ps"><option>F</option><option>M</option></select><label><input type="checkbox" id="ph"> Hyperopic</label><label><input type="checkbox" id="pf"> Family history</label><button onclick="addP()">Add</button></div></div>`};
+const vEmpty=()=>`<div class="card"><h2>No patients yet</h2><p class="mut">Register the first patient to start screening. All data stays in this browser.</p><div class="row"><input id="pn" placeholder="Name"><input id="pa" type="number" placeholder="Age" style="width:80px"><select id="ps"><option>F</option><option>M</option></select><label><input type="checkbox" id="ph"> Hyperopic</label><label><input type="checkbox" id="pf"> Family history</label><button onclick="addP()">Register</button></div></div>`;
+function addP(){const n=$('pn').value.trim(),a=+$('pa').value;if(!n||!a)return toast('Name and age needed');D.P.push({id:'GB-'+(D.nid=(D.nid||1000)+1),n,a,s:$('ps').value,hy:+$('ph').checked,fh:+$('pf').checked});if(D.P.length==1)A.pid=D.P[0].id;persist();shell()}
+V.alerts=()=>queue()+`<div class="card"><h2>Real-time alerts</h2>${D.AL.slice().reverse().map(a=>`<div class="row"><span>${a.read?'':'🔴'}</span><b>${esc(usr(a.pid).n)}</b><span>${a.msg}</span><span class="mut">${a.ts}</span><button class="o" onclick="A.view='patients';A.sel='${a.pid}';D.AL.find(x=>x.id=='${a.id}').read=1;persist();view()">Review</button></div>`).join('')||'<p class="mut">No alerts.</p>'}
+<p class="mut">Alerts fire when a saved scan reaches the “High” threshold and sync live across open tabs.</p></div>`;
+const mean=a=>a.reduce((s,x)=>s+x,0)/a.length,sd=a=>{const m=mean(a);return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1||1))};
+function icc(a,b){const n=a.length,gm=(mean(a)+mean(b))/2;let ssr=0,sst=0;for(let i=0;i<n;i++){const r=(a[i]+b[i])/2;ssr+=2*(r-gm)**2;sst+=(a[i]-gm)**2+(b[i]-gm)**2}const ssc=n*((mean(a)-gm)**2+(mean(b)-gm)**2),mse=(sst-ssr-ssc)/(n-1),msr=ssr/(n-1);return(msr-mse)/(msr+mse)}
+const ic=v=>v>=.9?'Excellent':v>=.75?'Good':v>=.5?'Moderate':'Poor';
+V.compare=()=>{if(D.C.length<3)return`<div class="card"><h2>Smartphone vs IOLMaster vs AS-OCT</h2><p class="mut">No readings yet. Add at least 3 paired ACD readings (mm) to see ICC, bias and the Bland–Altman plot. You have ${D.C.length}.</p><div class="row np"><input id="cp" placeholder="Subject" style="width:110px"><input id="ci" type="number" step=".01" placeholder="IOLMaster" style="width:100px"><input id="ca" type="number" step=".01" placeholder="AS-OCT" style="width:100px"><input id="cg" type="number" step=".01" placeholder="SmartACD" style="width:100px"><button onclick="addC()">Add pair</button></div></div>`;
+ const C=D.C,io=C.map(c=>c.io),as=C.map(c=>c.as),gb=C.map(c=>c.gb),df=gb.map((g,i)=>g-io[i]),b=mean(df),s=sd(df),ms=gb.map((g,i)=>(g+io[i])/2);
+ const W=420,H=180,X=v=>30+(v-Math.min(...ms)+.1)/(Math.max(...ms)-Math.min(...ms)+.2)*(W-50),Y=v=>H/2-(v-b)*80;
+ const row=(n,a,c)=>`<tr><td>${n}</td><td>${mean(a).toFixed(2)} ± ${sd(a).toFixed(2)}</td><td>${c}</td></tr>`;
+ return`<div class="card"><h2>Smartphone vs IOLMaster vs AS-OCT</h2><p class="mut">Paired ACD readings (mm). Add your own below.</p><div class="g2"><div class="tbl"><table><tr><th>Subject</th><th>IOLMaster</th><th>AS-OCT</th><th>SmartACD</th></tr>${C.map(c=>`<tr><td>${esc(c.pid)}</td><td>${c.io}</td><td>${c.as}</td><td>${c.gb}</td></tr>`).join('')}</table></div>
+ <div><table><tr><th>Method</th><th>Mean ± SD</th><th></th></tr>${row('IOLMaster',io,'ref')}${row('AS-OCT',as,'ref')}${row('SmartACD',gb,'')}</table>
+ <p>ICC (consistency): SmartACD vs IOLMaster <b>${icc(gb,io).toFixed(3)}</b> (${ic(icc(gb,io))}); vs AS-OCT <b>${icc(gb,as).toFixed(3)}</b> (${ic(icc(gb,as))}); IOLMaster vs AS-OCT <b>${icc(io,as).toFixed(3)}</b>.</p>
+ <p>Bias (SmartACD − IOLMaster): <b>${b.toFixed(2)} mm</b>; 95% limits of agreement ${(b-1.96*s).toFixed(2)} to ${(b+1.96*s).toFixed(2)} mm. A constant bias can be corrected with the calibration offset in Settings.</p>
+ <svg viewBox="0 0 ${W} ${H}" class="ch"><line x1="30" x2="${W-10}" y1="${Y(b)}" y2="${Y(b)}" stroke="var(--ac)"/><line x1="30" x2="${W-10}" y1="${Y(b+1.96*s)}" y2="${Y(b+1.96*s)}" stroke="var(--High)" stroke-dasharray="4"/><line x1="30" x2="${W-10}" y1="${Y(b-1.96*s)}" y2="${Y(b-1.96*s)}" stroke="var(--High)" stroke-dasharray="4"/>${df.map((d,i)=>`<circle cx="${X(ms[i])}" cy="${Y(d)}" r="4" fill="var(--ac)"/>`).join('')}<text x="30" y="12" font-size="10" fill="var(--mut)">Bland–Altman: difference vs mean</text></svg></div></div>
+ <div class="row np"><input id="cp" placeholder="Subject" style="width:110px"><input id="ci" type="number" step=".01" placeholder="IOLMaster" style="width:100px"><input id="ca" type="number" step=".01" placeholder="AS-OCT" style="width:100px"><input id="cg" type="number" step=".01" placeholder="SmartACD" style="width:100px"><button onclick="addC()">Add pair</button></div></div>`};
+function addC(){const c={pid:$('cp').value||'Subject '+(D.C.length+1),io:+$('ci').value,as:+$('ca').value,gb:+$('cg').value};if(!c.io||!c.as||!c.gb)return toast('Enter all three readings');D.C.push(c);persist();view()}
+V.appts=()=>{const L=A.role=='patient'?D.AP.filter(a=>a.pid==A.pid):D.AP;return`<div class="card"><h2>Appointments</h2>${A.role=='patient'?`<div class="row"><input type="date" id="ad"><input id="aw" placeholder="Reason" style="flex:1"><button onclick="book()">Request</button></div>`:''}
+ <div class="tbl"><table><tr><th>Date</th><th>Patient</th><th>Reason</th><th>Status</th><th></th></tr>${L.map(a=>`<tr><td>${a.date}</td><td>${esc(usr(a.pid).n)}</td><td>${esc(a.why)}</td><td>${a.st}</td><td>${A.role=='doctor'&&a.st!='Completed'?`<button class="o" onclick="D.AP.find(x=>x.id=='${a.id}').st='${a.st=='Requested'?'Confirmed':'Completed'}';persist();view()">${a.st=='Requested'?'Confirm':'Complete'}</button>`:''}</td></tr>`).join('')}</table></div></div>`};
+function book(){if(!$('ad').value)return toast('Pick a date');D.AP.push({id:'a'+Date.now(),pid:A.pid,date:$('ad').value,why:$('aw').value||'Eye check',st:'Requested'});persist();view()}
+/* ---------- admin ---------- */
+V.analytics=()=>{const c={Low:0,Moderate:0,High:0,Critical:0};D.P.forEach(p=>{const l=mine(p.id).pop();if(l&&c[l.cat]!==undefined)c[l.cat]++});const n=D.P.length||1;
+ return impact()+`<div class="card"><h2>Analytics</h2><div class="kpi"><div><b>${D.P.length}</b>Patients</div><div><b>${D.M.length}</b>Scans</div><div><b>${(mean(D.M.map(m=>m.acd))||0).toFixed(2)}</b>Mean ACD (mm)</div><div><b>${D.AL.length}</b>Alerts raised</div></div></div>
+ <div class="card"><h3>Latest risk per patient</h3>${Object.keys(c).map(k=>`<div class="row"><span style="width:90px">${k}</span><div class="bar" style="flex:1"><i style="width:${c[k]/n*100}%;background:var(--${k})"></i></div><b>${c[k]}</b></div>`).join('')}
+ <div class="row np"><button class="o" onclick="csv()">Export all scans (CSV)</button></div></div>`};
+V.settings=()=>`<div class="card"><h2>System settings</h2><p class="mut">Risk-category cut-offs (% risk) and calibration. Thresholds are prototype defaults and must be clinically validated.</p>
+ <div class="row">Moderate ≥ <input id="t0" type="number" value="${D.set.t[0]}" style="width:70px"> High ≥ <input id="t1" type="number" value="${D.set.t[1]}" style="width:70px"> Critical ≥ <input id="t2" type="number" value="${D.set.t[2]}" style="width:70px"></div>
+ <div class="row">Calibration offset (mm) <input id="of" type="number" step=".01" value="${D.set.off}" style="width:80px"> Price per screening (₹) <input id="pr" type="number" value="${D.set.price}" style="width:80px"></div>
+ <div class="row"><button onclick="D.set={t:[+$('t0').value,+$('t1').value,+$('t2').value],off:+$('of').value,price:+$('pr').value};persist();toast('Settings saved')">Save</button><button class="o" onclick="rstAll()">${A.cf=='reset'?'Confirm: erase everything':'Reset all patient data'}</button></div></div>`;
+V.billing=()=>{const p=D.set.price;return`<div class="card"><h2>Billing</h2><div class="kpi"><div><b>₹${D.M.length*p}</b>Billed to date</div><div><b>₹${p}</b>Per screening</div></div><div class="tbl"><table><tr><th>Patient</th><th>Scans</th><th>Amount</th></tr>${D.P.map(u=>{const n=mine(u.id).length;return`<tr><td>${esc(u.n)}</td><td>${n}</td><td>₹${n*p}</td></tr>`}).join('')}</table></div><p class="mut">Versus ₹5,000–₹10,000 per conventional screening.</p></div>`};
+/* ---------- about ---------- */
+V.about=()=>{const mk=(n,v,w)=>`<div class="row"><span style="width:60px">${n}</span><div class="bar" style="flex:1"><i style="width:${w}%;background:var(--ac)"></i></div><b>${v}</b></div>`;
+ return impact()+`<div class="card"><h2>The problem</h2><div class="kpi"><div><b>1.6 crore</b>Indians with glaucoma</div><div><b>70–90%</b>undiagnosed until late</div><div><b>1 : 300,000</b>ophthalmologist ratio</div><div><b>₹15–25 L</b>diagnostic equipment</div><div><b>₹5–10 K</b>per screening</div><div><b>60–70%</b>accuracy of existing apps</div></div></div>
+ <div class="card"><h2>Existing methods vs SmartACD</h2><div class="tbl"><table><tr><th>Method</th><th>Function</th><th>Cost</th><th>Accuracy</th></tr><tr><td>Lenstar LS 900 / IOLMaster</td><td>Optical biometry</td><td>₹15–30 L</td><td>95%</td></tr><tr><td>Anterior segment OCT</td><td>3D imaging</td><td>₹40–50 L</td><td>98%</td></tr><tr><td><b>SmartACD</b></td><td>Smartphone side-view ACD + risk</td><td>3D-printed mount + app</td><td>ICC 0.996 (inter-examiner)</td></tr></table></div>
+ <p>Targets: radical affordability, AI trained on Indian eyes, 30-second scans with Tamil / Hindi voice guidance and no specialist required.</p></div>
+ <div class="card"><h2>Validation snapshot</h2><p>Mean ACD: IOLMaster 3.36 ± 0.12 mm · AS-OCT 2.89 ± 0.11 mm · Smartphone 2.50 ± 0.09 mm. Mean bias IOLMaster vs AS-OCT +0.4688 mm. Inter-examiner ICC 0.996 (95% CI 0.990–0.998).</p></div>
+ <div class="card"><h2>Market (India, app-based screening)</h2>${mk('TAM','₹194 B',100)}${mk('SAM','₹7.5 B',22)}${mk('SOM','₹375 M',8)}<p class="mut">Growth 9.2% → 18.5% → 25% · SOM target users: 375,000 · Users: patients 40+, high-risk individuals, ophthalmologists, glaucoma specialists, primary-care physicians. Bars are not to scale.</p></div>
+ <div class="card"><h2>Architecture</h2><p>Patient and doctor dashboards, admin web console, risk engine and storage. This prototype runs fully in the browser (local storage). Production plan: Flutter apps, Node.js/Express API with auth middleware, PostgreSQL, TensorFlow model, 3D-printed mount designed in Fusion 360.</p>
+ <p class="mut">Prototype limits: ACD comes from classical image analysis (pupil centre to corneal curvature centre), optionally cross-checked by a small TensorFlow.js CNN that you train on your own saved scans (Doctor › AI model). Risk % is a rule of ACD, age, hyperopia and family history unless the TF.js risk network is trained. No model here is clinically validated. Research use only.</p></div>`};
+/* ---------- TensorFlow.js models ---------- */
+const TF=typeof tf!='undefined';let RM=null,CM=null;
+const feat=(a,u)=>[a-2.5,u.a/100,u.hy,u.fh,u.s=='F'?1:0],CI={Low:0,Moderate:1,High:2,Critical:3};
+function rk(a,u){if(!RM)return risk(a,u);const p=tf.tidy(()=>RM.predict(tf.tensor2d([feat(a,u)])).dataSync()),pct=Math.min(99,Math.round(p[0]*12+p[1]*37+p[2]*62+p[3]*87)),t=D.set.t;return{pct,cat:pct<t[0]?'Low':pct<t[1]?'Moderate':pct<t[2]?'High':'Critical',ai:1}}
+function setGT(id,v){D.M.find(m=>m.id==id).gt=v===''?null:+v;persist();toast('Diagnosis label saved')}
+
+const prep=(im,dir,sz=64)=>tf.tidy(()=>{const c=document.createElement('canvas');c.width=320;c.height=Math.max(1,Math.round(320*(im.naturalHeight||im.height)/(im.naturalWidth||im.width)));c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+ let x=tf.image.resizeBilinear(tf.browser.fromPixels(c,3).toFloat().mul(tf.tensor1d([.299,.587,.114])).sum(-1,true),[sz,sz]).div(255);if(dir<0)x=x.reverse(1);return x.expandDims(0)});
+const loadImg=s=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=s});
+
+function aiSuggest(){S.ai=null;if(!CM||!S.img)return;const o=tf.tidy(()=>CM.predict(prep(S.img,S.dir,CM.inputs[0].shape[1])).dataSync()),w=cv.width,h=cv.height;let[a,b,c]=o;if(S.dir<0){a=1-a;c=1-c}S.ai={px:a*w,py:b*h,cx:c*w};S.ai.mm=Math.abs(S.ai.px-S.ai.cx)/getScale()+D.set.off;showRes(0)}
+function useAI(){S.p={x:S.ai.px,y:S.ai.py};S.c={x:S.ai.cx,y:S.ai.py};S.apex=S.c.x+S.dir*7.8*getScale();S.ai=null;render()}
+
+async function trainRisk(){
+ const X=[],Y=[];D.M.forEach(m=>{if(m.gt!=null){X.push(feat(m.acd,usr(m.pid)));Y.push(m.gt)}});const n=X.length;
+ if(n<20)return toast(`Need 20+ doctor-confirmed scans (have ${n})`);
+ const net=tf.sequential();net.add(tf.layers.dense({units:16,activation:'relu',inputShape:[5]}));net.add(tf.layers.dense({units:8,activation:'relu'}));net.add(tf.layers.dense({units:4,activation:'softmax'}));net.compile({optimizer:tf.train.adam(.01),loss:'categoricalCrossentropy',metrics:['accuracy']});
+ const h=await net.fit(tf.tensor2d(X),tf.oneHot(tf.tensor1d(Y,'int32'),4),{epochs:60,batchSize:8,shuffle:true,validationSplit:.2,callbacks:{onEpochEnd:(e,l)=>{if($('tlog'))$('tlog').textContent=`Risk net epoch ${e+1}/60, loss ${l.loss.toFixed(3)}`}}});
+ const va=h.history.val_acc||h.history.val_accuracy;RM=net;await net.save('indexeddb://gb-risk');D.mdl={at:day(0),n,acc:va[va.length-1]};persist();toast('Risk network trained and active');view()}
+async function trainCNN(){const ms=D.M.filter(m=>m.th&&m.k);if(ms.length<12)return toast(`Need 12+ saved scans with photos (have ${ms.length})`);
+ const xs=[],ys=[];for(const m of ms){xs.push(prep(await loadImg(m.th),m.dir));const[a,b,c]=m.k;ys.push(m.dir<0?[1-a,b,1-c]:[a,b,c])}
+ const net=tf.sequential();net.add(tf.layers.conv2d({inputShape:[64,64,1],filters:8,kernelSize:3,activation:'relu'}));net.add(tf.layers.maxPooling2d({poolSize:2}));net.add(tf.layers.conv2d({filters:16,kernelSize:3,activation:'relu'}));net.add(tf.layers.maxPooling2d({poolSize:2}));net.add(tf.layers.flatten());net.add(tf.layers.dropout({rate:.3}));net.add(tf.layers.dense({units:32,activation:'relu'}));net.add(tf.layers.dense({units:3,activation:'sigmoid'}));net.compile({optimizer:tf.train.adam(.003),loss:'meanSquaredError'});
+ const h=await net.fit(tf.concat(xs),tf.tensor2d(ys),{epochs:80,batchSize:4,shuffle:true,callbacks:{onEpochEnd:(e,l)=>{if($('tlog'))$('tlog').textContent=`CNN epoch ${e+1}/80, loss ${l.loss.toFixed(4)}`}}});
+ CM=net;await net.save('indexeddb://gb-loc');D.cnn={at:day(0),n:ms.length,loss:h.history.loss.slice(-1)[0]};persist();toast('CNN trained and active');view()}
+async function importM(){const f=[...$('imp').files],k=$('impk').value;if(f.length<2)return toast('Select model.json and its .bin file(s) together');
+ try{const m=await tf.loadLayersModel(tf.io.browserFiles(f)),i=m.inputs[0].shape,o=m.outputs[0].shape;
+  if(k=='gb-risk'){if(i[1]!=5||o[1]!=4)throw new Error('Risk model must take 5 inputs and output 4 classes');RM=m;D.mdl={at:day(0),imp:1}}
+  else{if(i.length!=4||i[3]!=1||o[1]!=3)throw new Error('Localiser must take a grey image and output 3 values');CM=m;D.cnn={at:day(0),imp:1}}
+  await m.save('indexeddb://'+k);persist();toast('Model imported and active');view()}catch(e){toast('Import failed: '+(e.message||e))}}
+function resetM(k){tf.io.removeModel('indexeddb://'+k).catch(()=>{});if(k=='gb-risk'){RM=null;delete D.mdl}else{CM=null;delete D.cnn}persist();view()}
+V.model=()=>{const gt=D.M.filter(m=>m.gt!=null).length,ph=D.M.filter(m=>m.th&&m.k).length;return`<div class="card"><h2>TensorFlow.js models</h2><p class="mut">Both models train and run inside this browser; no images leave the device.</p>${TF?'':'<p><b>TensorFlow.js did not load (offline?).</b></p>'}
+<h3>1. Glaucoma-risk network</h3><p>Dense net (ACD, age, sex, hyperopia, family history → 16 → 8 → 4 risk classes). Status: <b>${RM?'active':'not trained (rule-based risk in use)'}</b>${D.mdl?(D.mdl.imp?` · imported (Python-trained) ${D.mdl.at}`:` · trained ${D.mdl.at}, ${D.mdl.n} doctor labels, validation accuracy ${(D.mdl.acc*100).toFixed(0)}%`):''}</p>
+<p>It trains only on scans a doctor has labelled with a confirmed diagnosis (patient history › Confirmed dx). It needs 20+ labelled scans; you have ${gt}. No synthetic or sample data is used.</p>
+<div class="row"><button onclick="trainRisk()" ${TF?'':'disabled'}>Train / retrain</button><button class="o" onclick="resetM('gb-risk')">Remove</button></div>
+<h3>2. Marker-localisation CNN</h3><p>Small CNN (64×64 grey eye image → pupil x/y and corneal-curvature x). It learns from the markers saved with each scan and then proposes markers on new photos beside the classical result. Needs 12+ saved scans with photos (you have ${ph}). With so little data it is experimental. Status: <b>${CM?'active':'not trained'}</b>${D.cnn?(D.cnn.imp?` · imported (Python-trained) ${D.cnn.at}`:` · ${D.cnn.n} scans, final loss ${D.cnn.loss.toFixed(4)}`):''}</p>
+<div class="row"><button onclick="trainCNN()" ${TF?'':'disabled'}>Train CNN</button><button class="o" onclick="resetM('gb-loc')">Remove</button></div>
+<h3>3. Import a Python-trained model</h3><p>Train with <code>train_glaucoband.py</code>, then select the converted <code>model.json</code> and its <code>.bin</code> file(s) together.</p><div class="row"><select id="impk"><option value="gb-loc">Localiser CNN</option><option value="gb-risk">Risk network</option></select><input id="imp" type="file" multiple accept=".json,.bin"><button onclick="importM()" ${TF?'':'disabled'}>Import</button></div><p id="tlog" class="mut"></p></div>`};
+V.records=()=>`<div class="card"><h2>Patient records</h2><p class="mut">Deletion is permanent and removes data from this browser's storage. Export a CSV first if you need a copy. Each delete button asks for a second click to confirm.</p><div class="tbl"><table><tr><th>ID</th><th>Name</th><th>Scans</th><th>Notes</th><th>Appts</th><th></th></tr>${D.P.map(p=>`<tr><td>${p.id}</td><td>${esc(p.n)}</td><td>${D.M.filter(m=>m.pid==p.id).length}</td><td>${D.N.filter(n=>n.pid==p.id).length}</td><td>${D.AP.filter(a=>a.pid==p.id).length}</td><td><button class="o" onclick="delRec('${p.id}',0)">${A.cf==p.id+':0'?'Confirm clear':'Clear records'}</button> <button onclick="delRec('${p.id}',1)" style="background:var(--Critical)">${A.cf==p.id+':1'?'Confirm delete':'Delete patient'}</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">No patients registered yet.</td></tr>'}</table></div><div class="row"><button class="o" onclick="csv()">Export all scans (CSV)</button></div><p class="mut">Clear records removes a patient's scans, notes, appointments and alerts but keeps the profile. Delete patient removes everything, including the profile.</p></div>`;
+function rstAll(){if(A.cf!='reset'){A.cf='reset';toast('Click again to erase ALL patient data');return view()}
+ A.cf=null;D=seed();A.pid='';A.sel=null;A.rep=null;S.img=null;RM=null;CM=null;try{TF&&['gb-risk','gb-loc'].forEach(k=>tf.io.removeModel('indexeddb://'+k).catch(()=>{}))}catch(e){}persist();toast('All patient data erased');shell()}
+function delRec(id,all){if(A.cf!=id+':'+all){A.cf=id+':'+all;toast('Click again to confirm');return view()}
+ A.cf=null;D.M=D.M.filter(m=>m.pid!=id);D.N=D.N.filter(n=>n.pid!=id);D.AP=D.AP.filter(a=>a.pid!=id);D.AL=D.AL.filter(a=>a.pid!=id);
+ if(all){D.P=D.P.filter(x=>x.id!=id);if(A.pid==id)A.pid=D.P[0]?D.P[0].id:'';if(A.sel==id)A.sel=null}
+ A.rep=null;persist();toast(all?'Patient deleted':'Records cleared');shell()}
+function run(){const e=$('res');if(e)e.innerHTML='<p class="mut">\u23f3 Measuring automatically\u2026</p>';const t0=S.t0;S.t0=0;
+ setTimeout(()=>{try{S.manual=false;
+  if(S.side){S.dir=S.side;detect()}else{let b=null;for(const d of[1,-1]){S.dir=d;detect();if(!b||S.edge>b.e)b={e:S.edge,d}}S.dir=b.d;detect()}
+  S.conf=(S.loc?(S.iw/cv.width>.05&&S.iw/cv.width<.35):(S.pr/cv.width>.012&&S.pr/cv.width<.22&&S.edge>1.8))?1:0;S.t0=t0;render();aiSuggest();
+  if(S.asv){if(S.conf)save();else toast('Low confidence: not auto-saved. Check the markers.')}
+ }catch(err){const e2=$('res');if(e2)e2.innerHTML='<p style="color:var(--High)">Could not measure this photo automatically ('+esc(err.message||err)+'). Try a clearer side-view photo.</p>'}},30)}
+/* ---------- Angle Twin, referral queue, impact ---------- */
+function twin(a,cat){const lx=Math.max(80,Math.min(230,51+a*38)),c=`var(--${cat})`,lab={Low:'Wide, open drainage angle',Moderate:'Moderately narrow angle',High:'Narrow angle: closure risk',Critical:'Very narrow angle: urgent'}[cat];
+ return`<svg viewBox="0 0 300 195" class="ch" role="img" aria-label="Live anterior chamber diagram"><path d="M72 22Q30 95 72 168L${lx} 118L${lx} 72Z" fill="#7fc4e0" opacity=".35"/>
+ <ellipse cx="${lx+40}" cy="95" rx="40" ry="48" fill="#e6d79b" opacity=".85"/><line x1="72" y1="22" x2="${lx}" y2="72" stroke="#7b5b3a" stroke-width="9" stroke-linecap="round"/><line x1="72" y1="168" x2="${lx}" y2="118" stroke="#7b5b3a" stroke-width="9" stroke-linecap="round"/>
+ <path d="M72 22Q30 95 72 168" fill="none" stroke="#c4d2dc" stroke-width="7" stroke-linecap="round"/>
+ <circle cx="80" cy="34" r="8" fill="${c}" opacity=".85"><animate attributeName="r" values="6;12;6" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="80" cy="156" r="8" fill="${c}" opacity=".85"><animate attributeName="r" values="6;12;6" dur="1.6s" repeatCount="indefinite"/></circle>
+ <line x1="51" y1="95" x2="${lx}" y2="95" stroke="var(--ac)" stroke-width="2" stroke-dasharray="4 3"/><text x="${(51+lx)/2}" y="87" font-size="12" font-weight="700" text-anchor="middle" fill="var(--ink)">ACD ${a.toFixed(2)} mm</text>
+ <text x="8" y="188" font-size="13" font-weight="700" fill="${c}">${lab}</text><text x="292" y="12" font-size="8" text-anchor="end" fill="var(--mut)">Live schematic, not a measured angle</text></svg>`}
+function queue(){const q=D.P.map(p=>({p,m:mine(p.id).pop()})).filter(x=>x.m&&x.m.pct>=D.set.t[1]).sort((a,b)=>b.m.pct-a.m.pct);
+ return`<div class="card"><h2>Referral priority queue</h2>${q.length?`<div class="tbl"><table><tr><th>#</th><th>Patient</th><th>ACD</th><th>Risk</th><th>Suggested review</th><th></th></tr>${q.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.p.n)}</td><td>${x.m.acd.toFixed(2)} mm</td><td>${pill(x.m.cat)} ${x.m.pct}%</td><td>${x.m.cat=='Critical'?'Within 1 week':'Within 1 month'}</td><td><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`SmartACD referral: ${x.p.n} (${x.p.id}), ACD ${x.m.acd.toFixed(2)} mm, ${x.m.cat} risk (${x.m.pct}%). Please arrange an ophthalmology review.`)}">Share on WhatsApp</a></td></tr>`).join('')}</table></div>`:'<p class="mut">No patient is currently at High or Critical risk.</p>'}<p class="mut">Ranked by each patient's latest risk score so the most urgent are seen first. The timeframes are suggestions, not clinical rules.</p></div>`}
+function impact(){const n=D.M.length,pt=new Set(D.M.map(m=>m.pid)).size,rf=D.M.filter(m=>m.pct>=D.set.t[1]).length,pr=D.set.price;
+ return`<div class="card"><h2>Rural screening impact</h2><div class="kpi"><div><b>${pt}</b>People screened</div><div><b>${rf}</b>Scans referred for specialist review</div><div><b>\u20b9${(n*(5000-pr)).toLocaleString('en-IN')}</b>Saved vs \u20b95,000 conventional screening</div><div><b>${(n*29.5/60).toFixed(1)} h</b>Clinic time saved (30 s vs 30 min)</div></div><p class="mut">Calculated live from the scans saved in this app, using the lower bounds in the problem statement. Nothing is estimated beyond that.</p></div>`}
+
+try{if(!localStorage.getItem('gb2')){localStorage.setItem('gb2','1');localStorage.removeItem('glaucoband1');TF&&['gb-risk','gb-loc'].forEach(k=>tf.io.removeModel('indexeddb://'+k).catch(()=>{}))}}catch(e){}
+if(TF){if(D.mdl)tf.loadLayersModel('indexeddb://gb-risk').then(m=>{RM=m}).catch(()=>{});if(D.cnn)tf.loadLayersModel('indexeddb://gb-loc').then(m=>{CM=m}).catch(()=>{})}
+shell();
+</script><script>
+function boxBlur(g,w,h,r){
+ const t=new Float32Array(w*h),o=new Float32Array(w*h);
+ for(let y=0;y<h;y++){let s=0,c=0;const b=y*w;
+  for(let x=-r;x<w;x++){const a=x+r,d=x-r-1;if(a<w){s+=g[b+a];c++;}if(d>=0){s-=g[b+d];c--;}if(x>=0)t[b+x]=s/c;}}
+ for(let x=0;x<w;x++){let s=0,c=0;
+  for(let y=-r;y<h;y++){const a=y+r,d=y-r-1;if(a<h){s+=t[a*w+x];c++;}if(d>=0){s-=t[d*w+x];c--;}if(y>=0)o[y*w+x]=s/c;}}
+ return o;}
+function pctl(vals,p){const hs=new Array(256).fill(0);vals.forEach(v=>hs[v|0]++);let a=0;for(let i=0;i<256;i++){a+=hs[i];if(a>vals.length*p)return i;}return 255;}
+function isY(d,i){return d[i]>170&&d[i+1]>150&&d[i+2]<120&&d[i]-d[i+2]>110}
+function ruler(d,w,h){const col=new Int32Array(w);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(isY(d,4*(y*w+x)))col[x]++;
+ let bx=0;for(let x=0;x<w;x++)if(col[x]>col[bx])bx=x;if(col[bx]<h*.08)return null;let y0=h,y1=-1;
+ for(let x=Math.max(0,bx-8);x<=Math.min(w-1,bx+8);x++)for(let y=0;y<h;y++)if(isY(d,4*(y*w+x))){if(y<y0)y0=y;if(y>y1)y1=y}
+ return y1-y0>h*.1?{x:bx,y0,y1,len:y1-y0}:null}
+function comps(m,gw,gh,minc){const lab=new Int32Array(gw*gh),out=[];let id=0;
+ for(let s=0;s<gw*gh;s++){if(!m[s]||lab[s])continue;id++;lab[s]=id;const q=[s],px=[];
+  while(q.length){const t=q.pop(),tx=t%gw,ty=(t/gw)|0;px.push(t);
+   for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=tx+a,ny=ty+b;if(nx<0||ny<0||nx>=gw||ny>=gh)continue;const k=ny*gw+nx;if(!m[k]||lab[k])continue;lab[k]=id;q.push(k)}}
+  if(px.length>=minc)out.push(px)}return out}
+function locate(d,g,w,h){const st=3,gw=Math.ceil(w/st),gh=Math.ceil(h/st),m=new Uint8Array(gw*gh);
+ for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const X=x*st,Y=y*st;if(X<6||Y<h*.1||Y>h*.9)continue;const i=4*(Y*w+X),mx=Math.max(d[i],d[i+1],d[i+2]),mn=Math.min(d[i],d[i+1],d[i+2]);if(mx>170&&(mx-mn)/(mx+1)<.22)m[y*gw+x]=1}
+ const cs=comps(m,gw,gh,40).sort((a,b)=>b.length-a.length);if(!cs.length)return null;
+ const sc=cs[0];let x0=1e9,x1=-1,cy=0;const scl=new Uint8Array(gw*gh);sc.forEach(t=>{const x=t%gw,y=(t/gw)|0;scl[t]=1;x0=Math.min(x0,x);x1=Math.max(x1,x);cy+=y});cy=cy/sc.length*st;x0*=st;x1*=st;
+ const ax=Math.max(0,Math.round(x0-.25*w)),bx=Math.min(w,Math.round(x1+.3*w)),ay=Math.max(0,Math.round(cy-.15*h)),by=Math.min(h,Math.round(cy+.15*h));
+ const vals=[];for(let y=ay;y<by;y+=3)for(let x=ax;x<bx;x+=3)if(!scl[((y/st)|0)*gw+((x/st)|0)])vals.push(g[y*w+x]);
+ const th=pctl(vals,.40),dm=new Uint8Array(gw*gh),er=2;
+ for(let y=(ay/st)|0;y<by/st;y++)for(let x=(ax/st)|0;x<bx/st;x++){const k=y*gw+x;if(!scl[k]&&g[y*st*w+x*st]<=th)dm[k]=1}
+ const e=new Uint8Array(gw*gh);for(let y=er;y<gh-er;y++)for(let x=er;x<gw-er;x++){let ok=1;for(let a=-er;a<=er&&ok;a++)for(let b=-er;b<=er;b++)if(!dm[(y+a)*gw+x+b]){ok=0;break}e[y*gw+x]=ok}
+ let best=null;for(const c of comps(e,gw,gh,12)){let sx=0,sy=0;c.forEach(t=>{sx+=t%gw;sy+=(t/gw)|0});sx=sx/c.length*st;sy=sy/c.length*st;
+  const dx=sx<x0?x0-sx:sx>x1?sx-x1:0;if(dx>.22*w)continue;const s=c.length/(1+dx/w*4);if(!best||s>best.s)best={s,x:sx,y:sy}}
+ if(!best)return null;const dir=best.x>(x0+x1)/2?1:-1,yr=Math.round(best.y);
+ let xl=Math.round(best.x);while(xl>0&&xl<w-1&&!scl[((yr/st)|0)*gw+((xl/st)|0)])xl-=dir;if(xl<=0||xl>=w-1)xl=Math.round(dir>0?x1:x0);
+ let mg=0;const gr=[];for(let x=xl+dir*Math.round(.05*w);x>2&&x<w-3&&Math.abs(x-xl)<.3*w;x+=dir){let s=0;for(let k=-3;k<=3;k++){const r=Math.min(h-1,Math.max(0,yr+k));s+=g[r*w+x+dir*2]-g[r*w+x-dir*2]}const q=Math.abs(s/7);gr.push([x,q]);if(q>mg)mg=q}
+ if(!gr.length)return null;let apex=gr[0][0];for(const[x,q]of gr)if(q>mg*.6){apex=x;break}
+ return{dir,y:yr,xl,apex,px:Math.round((xl+apex)/2),iris:Math.abs(apex-xl)}}
+
+
+// Locator v2: sclera -> blue-ish dark pupil blob -> limbus -> corneal apex, all on ONE horizontal row through the pupil centre.
+function locate2(d,g,w,h,dbg){dbg=dbg||{};
+ const st=2,gw=Math.ceil(w/st),gh=Math.ceil(h/st),m=new Uint8Array(gw*gh);
+ for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const X=x*st,Y=y*st;if(X<4||Y<h*.08||Y>h*.92)continue;const i=4*(Y*w+X),mx=Math.max(d[i],d[i+1],d[i+2]),mn=Math.min(d[i],d[i+1],d[i+2]);if(mn>150&&mx>175&&(mx-mn)/(mx+1)<.16&&d[i]-d[i+2]<28)m[y*gw+x]=1}
+ const cs=comps(m,gw,gh,60).sort((a,b)=>b.length-a.length);if(!cs.length)return null;
+ const scl=new Uint8Array(gw*gh);let x0=1e9,x1=-1,cy=0,cx=0;cs[0].forEach(t=>{const x=t%gw,y=(t/gw)|0;scl[t]=1;x0=Math.min(x0,x);x1=Math.max(x1,x);cx+=x;cy+=y});
+ cx=cx/cs[0].length*st;cy=cy/cs[0].length*st;x0*=st;x1*=st;dbg.sclera={n:cs[0].length,x0,x1,cx:Math.round(cx),cy:Math.round(cy)};
+ const ax=Math.max(0,Math.round(x0-.1*w)),bx=Math.min(w,Math.round(x1+.45*w)),ay=Math.max(0,Math.round(cy-.2*h)),by=Math.min(h,Math.round(cy+.2*h));
+ // blueness map (B-R) over the window, smoothed on the coarse grid
+ const bl=new Float32Array(gw*gh);for(let y=(ay/st)|0;y<by/st;y++)for(let x=(ax/st)|0;x<bx/st;x++){const i=4*(y*st*w+x*st);bl[y*gw+x]=d[i+2]-d[i]}
+ const vals=[];for(let y=(ay/st)|0;y<by/st;y+=2)for(let x=(ax/st)|0;x<bx/st;x+=2)if(!scl[y*gw+x]&&g[y*st*w+x*st]<150)vals.push(bl[y*gw+x]);
+ if(vals.length<50)return null;const pc=(a,p)=>{const s=Float32Array.from(a).sort();return s[Math.min(s.length-1,Math.floor(p*s.length))]},hi=pc(vals,.985),th=Math.max(4,hi*.55),pm=new Uint8Array(gw*gh);dbg.blue={hi:Math.round(hi),th:Math.round(th),nvals:vals.length};
+ for(let y=(ay/st)|0;y<by/st;y++)for(let x=(ax/st)|0;x<bx/st;x++){const k=y*gw+x;if(!scl[k]&&bl[k]>th&&g[y*st*w+x*st]<150)pm[k]=1}
+ // close small holes (specular dots) by dilating then eroding with a 2-cell radius
+ const dil=(a,r)=>{const o=new Uint8Array(gw*gh);for(let y=r;y<gh-r;y++)for(let x=r;x<gw-r;x++){let v=0;for(let a2=-r;a2<=r&&!v;a2++)for(let b=-r;b<=r;b++)if(a[(y+a2)*gw+x+b]){v=1;break}o[y*gw+x]=v}return o},
+  ero=(a,r)=>{const o=new Uint8Array(gw*gh);for(let y=r;y<gh-r;y++)for(let x=r;x<gw-r;x++){let v=1;for(let a2=-r;a2<=r&&v;a2++)for(let b=-r;b<=r;b++)if(!a[(y+a2)*gw+x+b]){v=0;break}o[y*gw+x]=v}return o};
+ const cl=ero(dil(pm,3),3);let best=null;dbg.comps=[];
+ for(const c of comps(cl,gw,gh,25)){let a=1e9,b=-1,e=1e9,f=-1;c.forEach(t=>{const x=t%gw,y=(t/gw)|0;a=Math.min(a,x);b=Math.max(b,x);e=Math.min(e,y);f=Math.max(f,y)});
+  const bw=(b-a+1)*st,bh=(f-e+1)*st,asp=bw/bh;dbg.comps.push([a*st,b*st,e*st,f*st,c.length]);if(asp<.5||asp>2.2)continue;
+  const px=(a+b)/2*st,py=(e+f)/2*st,dx=px<x0?x0-px:px>x1?px-x1:0;if(dx>.3*w)continue;
+  const s=c.length*Math.min(1,bw*bh/(c.length*st*st)*.9)/(1+dx/w*3);if(!best||s>best.s)best={s,x:px,y:py,rw:bw}}
+ if(!best)return null;
+ const dir=best.x>cx?1:-1,yr=Math.round(best.y);
+ // limbus: walk from the pupil toward the sclera on the pupil row
+ let xl=Math.round(best.x);while(xl>2&&xl<w-3&&!scl[((yr/st)|0)*gw+((xl/st)|0)])xl-=dir;if(xl<=2||xl>=w-3)xl=Math.round(dir>0?x1:x0);
+ const dp=Math.abs(best.x-xl),r0=best.x+dir*Math.max(.35*dp,best.rw*.6),r1=best.x+dir*Math.max(1.5*dp,best.rw*2.2);
+ // corneal apex: first strong dark->bright edge (going away from the sclera) on the pupil row, averaged over +-5 rows
+ const gr=[];let mg=0;const lo=Math.min(r0,r1),hi2=Math.max(r0,r1);
+ for(let x=Math.round(lo);x<=hi2&&x>3&&x<w-4;x++){let s=0;for(let k=-5;k<=5;k++){const r=Math.min(h-1,Math.max(0,yr+k));s+=g[r*w+x+dir*2]-g[r*w+x-dir*2]}
+  const q=s/11*dir>0?s/11*dir:0;gr.push([x,q]);if(q>mg)mg=q}
+ if(!gr.length||mg<4)return null;const ord=dir>0?gr:gr.slice().reverse();let apex=ord[0][0];for(const[x,q]of ord)if(q>mg*.6){apex=x;break}
+ return{dir,y:yr,xl,apex,px:Math.round(best.x),iris:Math.abs(apex-xl),v2:1}}
+
+// Locator v3: reflection-dot cluster -> pupil -> sclera side -> limbus -> corneal apex, all on one row through the pupil centre.
+function locate3(d,g,w,h,dbg){dbg=dbg||{};
+ const pts=[];
+ for(let y=12;y<h-12;y+=2)for(let x=12;x<w-12;x+=2){const i=4*(y*w+x);if(d[i]>232&&d[i+1]>232&&d[i+2]>225){
+  let s=0;for(let k=0;k<8;k++){const a=k*Math.PI/4;s+=g[Math.round(y+10*Math.sin(a))*w+Math.round(x+10*Math.cos(a))]}
+  if(s/8<115)pts.push([x,y])}}
+ dbg.dots=pts.length;if(pts.length<4)return null;
+ let bi=-1,bn=0;const R2=48*48;
+ for(let i=0;i<pts.length;i++){let n=0;for(let j=0;j<pts.length;j++){const a=pts[i][0]-pts[j][0],b=pts[i][1]-pts[j][1];if(a*a+b*b<R2)n++}if(n>bn){bn=n;bi=i}}
+ if(bn<4)return null;
+ let sx=0,sy=0,n=0;for(const p of pts){const a=p[0]-pts[bi][0],b=p[1]-pts[bi][1];if(a*a+b*b<R2){sx+=p[0];sy+=p[1];n++}}
+ const dx=sx/n,dy=sy/n;dbg.cluster=[Math.round(dx),Math.round(dy),n];
+ // pupil: most blue dark blob just below/around the dots
+ const ww=Math.round(.085*w),x0=Math.max(2,Math.round(dx-ww)),x1=Math.min(w-3,Math.round(dx+ww)),y0=Math.max(2,Math.round(dy-.02*h)),y1=Math.min(h-3,Math.round(dy+.075*h));
+ const vals=[];for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=4*(y*w+x);if(g[y*w+x]<140)vals.push(d[i+2]-d[i])}
+ let px=dx,py=dy+.03*w;
+ if(vals.length>100){const s=Float32Array.from(vals).sort(),hi=s[Math.floor(.97*s.length)],th=Math.max(3,hi*.6);
+  const gw=x1-x0,gh=y1-y0,m=new Uint8Array(gw*gh);for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const i=4*((y+y0)*w+x+x0);if(g[(y+y0)*w+x+x0]<140&&d[i+2]-d[i]>th)m[y*gw+x]=1}
+  let bc=null;for(const c of comps(m,gw,gh,30)){let a=1e9,b=-1,e=1e9,f=-1;c.forEach(t=>{const x=t%gw,y=(t/gw)|0;a=Math.min(a,x);b=Math.max(b,x);e=Math.min(e,y);f=Math.max(f,y)});
+   const cx=x0+(a+b)/2,cy=y0+(e+f)/2,dist=Math.hypot(cx-dx,cy-(dy+.03*w)),sc=c.length/(1+dist/30);if(!bc||sc>bc.s)bc={s:sc,x:cx,y:cy,w:b-a+1,h:f-e+1}}
+  if(bc){px=bc.x;py=bc.y;dbg.blob=[Math.round(bc.x),Math.round(bc.y),bc.w,bc.h]}}
+ const yr=Math.round(py);
+ // which side is the sclera? white pixels on the pupil row band, within 0.4w
+ const white=(x,y)=>{const i=4*(y*w+x);return d[i]>165&&d[i+1]>160&&d[i+2]>150&&Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])<55};
+ const cnt=[0,0];for(let k=-14;k<=14;k+=7)for(let x=2;x<w-2;x++){const dd=x-px;if(Math.abs(dd)<.05*w||Math.abs(dd)>.4*w)continue;const yy=Math.min(h-1,Math.max(0,yr+k));if(white(x,yy))cnt[dd<0?0:1]++}
+ dbg.white=cnt;if(Math.max(cnt[0],cnt[1])<40)return null;
+ const dir=cnt[0]>cnt[1]?1:-1; // cornea points away from the sclera
+ // limbus: nearest solid white run toward the sclera on the pupil row band
+ let xl=null;for(let x=Math.round(px)-dir*Math.round(.03*w);x>3&&x<w-4&&Math.abs(x-px)<.45*w;x-=dir){let ok=0;for(let k=-8;k<=8;k+=4)for(let j=0;j<3;j++)if(white(x-dir*j,Math.min(h-1,Math.max(0,yr+k))))ok++;if(ok>=10){xl=x;break}}
+ if(xl===null)return null;
+ const dp=Math.abs(px-xl),lo=px+dir*Math.max(.4*dp,.045*w),hi2=px+dir*Math.max(1.5*dp,.12*w),gr=[];let mg=0;
+ for(let x=Math.round(Math.min(lo,hi2));x<=Math.max(lo,hi2)&&x>3&&x<w-4;x++){let s=0;for(let k=-6;k<=6;k++){const r=Math.min(h-1,Math.max(0,yr+k));s+=g[r*w+x+dir*2]-g[r*w+x-dir*2]}
+  const q=Math.max(0,s/13*dir);gr.push([x,q]);if(q>mg)mg=q}
+ if(!gr.length||mg<3)return null;const ord=dir>0?gr:gr.slice().reverse();let apex=ord[0][0];for(const[x,q]of ord)if(q>mg*.6){apex=x;break}
+ return{dir,y:yr,xl,apex,px:Math.round(px),iris:Math.abs(apex-xl),v3:1}}
+
+// Locator v4 (SmartACD): iris centre by distance transform -> blue pupil blob -> corneal edge by colour change.
+// Everything is measured on ONE horizontal row through the pupil centre. The edge search uses rows just above and below
+// that row (an on-image arrow or glare on the row itself cannot disturb it).
+function locate4(d,g,w,h,dbg){dbg=dbg||{};
+ const st=3,gw=Math.ceil(w/st),gh=Math.ceil(h/st),INF=1e9,dt=new Float32Array(gw*gh);
+ for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)dt[y*gw+x]=g[Math.min(h-1,y*st)*w+Math.min(w-1,x*st)]<85?INF:0;
+ for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const k=y*gw+x;if(!dt[k])continue;let v=dt[k];
+  if(x>0)v=Math.min(v,dt[k-1]+3);if(y>0){v=Math.min(v,dt[k-gw]+3);if(x>0)v=Math.min(v,dt[k-gw-1]+4);if(x<gw-1)v=Math.min(v,dt[k-gw+1]+4)}
+  dt[k]=y===0||x===0?Math.min(v,4):v}
+ for(let y=gh-1;y>=0;y--)for(let x=gw-1;x>=0;x--){const k=y*gw+x;if(!dt[k])continue;let v=dt[k];
+  if(x<gw-1)v=Math.min(v,dt[k+1]+3);if(y<gh-1){v=Math.min(v,dt[k+gw]+3);if(x<gw-1)v=Math.min(v,dt[k+gw+1]+4);if(x>0)v=Math.min(v,dt[k+gw-1]+4)}
+  dt[k]=y===gh-1||x===gw-1?Math.min(v,4):v}
+ const rp=k=>dt[k]/3*st,white=(x,y)=>{const i=4*(y*w+x),a=d[i],b=d[i+1],c=d[i+2],mx=Math.max(a,b,c),mn=Math.min(a,b,c);return mn>150&&mx>175&&(mx-mn)/(mx+1)<.2&&a-c<45};
+ const whiteFrac=(xa,xb,ya,yb)=>{let n=0,c=0;xa=Math.max(1,Math.round(xa));xb=Math.min(w-2,Math.round(xb));ya=Math.max(1,Math.round(ya));yb=Math.min(h-2,Math.round(yb));if(xb<=xa)return 0;
+  for(let y=ya;y<=yb;y+=4)for(let x=xa;x<=xb;x+=4){n++;if(white(x,y))c++}return n?c/n:0};
+ let best=null,nc=0;const R=6;
+ for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const k=y*gw+x,r=rp(k);if(r<25)continue;let ok=true;
+  for(let b=-R;b<=R&&ok;b++)for(let a=-R;a<=R;a++){const yy=y+b,xx=x+a;if(yy<0||xx<0||yy>=gh||xx>=gw)continue;const kk=yy*gw+xx;if(dt[kk]>dt[k]||(dt[kk]===dt[k]&&kk<k)){ok=false;break}}
+  if(!ok)continue;nc++;const X=x*st,Y=y*st,cl=whiteFrac(X-3.2*r,X-.9*r,Y-r/2,Y+r/2),cr=whiteFrac(X+.9*r,X+3.2*r,Y-r/2,Y+r/2),s=r*Math.max(cl,cr);
+  if(!best||s>best.s)best={s,x:X,y:Y,r,cl,cr}}
+ dbg.seed=best&&[best.x,best.y,Math.round(best.r),+best.cl.toFixed(2),+best.cr.toFixed(2)];if(!best||best.s<=0)return null;
+ const dir=best.cr>best.cl?-1:1,r=best.r;
+ // pupil: most blue dark blob inside the iris circle
+ const bx0=Math.max(0,Math.round(best.x-1.2*r)),bx1=Math.min(w-1,Math.round(best.x+1.2*r)),by0=Math.max(0,Math.round(best.y-1.2*r)),by1=Math.min(h-1,Math.round(best.y+1.2*r)),lw=bx1-bx0+1,lh=by1-by0+1;
+ let bl=new Float32Array(lw*lh),cand=new Uint8Array(lw*lh);const vals=[];
+ for(let y=0;y<lh;y++)for(let x=0;x<lw;x++){const X=x+bx0,Y=y+by0,i=4*(Y*w+X);bl[y*lw+x]=d[i+2]-d[i]}
+ bl=boxBlur(bl,lw,lh,2);
+ for(let y=0;y<lh;y++)for(let x=0;x<lw;x++){const X=x+bx0,Y=y+by0;if(Math.hypot(X-best.x,Y-best.y)<1.15*r&&g[Y*w+X]<120){cand[y*lw+x]=1;vals.push(bl[y*lw+x])}}
+ let px=best.x,py=best.y;
+ if(vals.length>200){const s=Float32Array.from(vals).sort(),p98=s[Math.floor(.98*s.length)],th=Math.max(4,.6*p98),m=new Uint8Array(lw*lh);
+  for(let i=0;i<lw*lh;i++)if(cand[i]&&bl[i]>th)m[i]=1;
+  const mor=(a,rad,dil)=>{const o=new Uint8Array(lw*lh);for(let y=0;y<lh;y++)for(let x=0;x<lw;x++){let v=dil?0:1;for(let b=-rad;b<=rad;b++)for(let a2=-rad;a2<=rad;a2++){const yy=y+b,xx=x+a2,u=(yy<0||xx<0||yy>=lh||xx>=lw)?0:a[yy*lw+xx];if(dil&&u){v=1;b=rad+1;break}if(!dil&&!u){v=0;b=rad+1;break}}o[y*lw+x]=v}return o};
+  const cl=mor(mor(m,4,true),4,false);let pb=null;
+  for(const c of comps(cl,lw,lh,80)){let a=1e9,b=-1,e=1e9,f=-1;c.forEach(t=>{const x=t%lw,y=(t/lw)|0;a=Math.min(a,x);b=Math.max(b,x);e=Math.min(e,y);f=Math.max(f,y)});
+   const cx=bx0+(a+b)/2,cy=by0+(e+f)/2,sc=c.length/(1+Math.hypot(cx-best.x,cy-best.y)/r);if(!pb||sc>pb.s)pb={s:sc,x:cx,y:cy,w:b-a+1}}
+  if(pb){px=pb.x;py=pb.y;dbg.pupil=[Math.round(px),Math.round(py),pb.w]}}
+ // corneal edge: colour change on rows above and below the pupil row
+ const yr=Math.round(py),rows=[];for(let k=-30;k<=-12;k+=3)rows.push(yr+k);for(let k=12;k<=30;k+=3)rows.push(yr+k);
+ const rr=rows.filter(y=>y>=0&&y<h),xa=Math.round(Math.min(px+dir*.5*r,px+dir*2.6*r)),xb=Math.round(Math.max(px+dir*.5*r,px+dir*2.6*r)),x0=Math.max(9,xa-8),x1=Math.min(w-10,xb+8);
+ const prof=[];for(let x=x0;x<=x1;x++){const p=[0,0,0];rr.forEach(y=>{const i=4*(y*w+x);p[0]+=d[i];p[1]+=d[i+1];p[2]+=d[i+2]});prof.push(p.map(v=>v/rr.length))}
+ const sm=prof.map((p,i)=>{const o=[0,0,0];let n=0;for(let k=-2;k<=2;k++){const q=prof[i+k];if(q){n++;for(let c=0;c<3;c++)o[c]+=q[c]}}return o.map(v=>v/n)});
+ const gr=[];for(let x=xa;x<=xb;x++){const i=x-x0,A=sm[i+6],B=sm[i-6];gr.push(A&&B?Math.hypot(A[0]-B[0],A[1]-B[1],A[2]-B[2])/12:0)}
+ let mg=0;gr.forEach(v=>{if(v>mg)mg=v});const minH=Math.max(1.5,.45*mg),pk=[];
+ for(let i=1;i<gr.length-1;i++)if(gr[i]>=gr[i-1]&&gr[i]>gr[i+1]&&gr[i]>=minH)pk.push([xa+i,gr[i]]);
+ pk.sort((a,b)=>b[1]-a[1]);const keep=[];for(const p of pk)if(keep.every(q=>Math.abs(q[0]-p[0])>=8))keep.push(p);
+ let apex=null,bs=-1;for(const[x,s]of keep){const z=(Math.abs(x-px)/r-.9)/.35,sc=s*Math.exp(-z*z);if(sc>bs){bs=sc;apex=x}}
+ const found=apex!==null;if(!found)apex=Math.round(px+dir*.9*r);dbg.edges=keep.map(k=>k[0]);
+ return{dir,y:yr,xl:Math.round(px-dir*r),apex:Math.round(apex),px:Math.round(px),iris:r,rpx:r,edgeFound:found,pupilFound:!!dbg.pupil,v4:1}}
+
+// Side-profile mode (cardboard-model photos): vertical line at the iris plane, horizontal arrow from that line to the corneal apex.
+function locateProfile(d,g0,w,h,RS,dbg){dbg=dbg||{};
+ if(!RS)return null;const ppcm=RS.pxPerMm*10,ytop=Math.max(0,Math.round(RS.ytop)),ybot=Math.min(h-1,Math.round(RS.ybot)),xr=Math.round(RS.xmin);
+ const g=boxBlur(boxBlur(g0,w,h,2),w,h,1),xa=Math.round(.10*w),xb=Math.min(w-8,xr-12);if(xb-xa<40||ybot-ytop<60)return null;
+ // bright-left / dark-right vertical edge strength, averaged over 41 rows
+ const S=new Float32Array(w*h);for(let y=ytop;y<=ybot;y++)for(let x=xa;x<xb;x++){const v=g[y*w+x-5]-g[y*w+x+5];S[y*w+x]=v>0?v:0}
+ let best=-1,bx=0,by=0;
+ for(let x=xa;x<xb;x++){let s=0,n=0;for(let y=ytop;y<Math.min(ytop+41,ybot);y++){s+=S[y*w+x];n++}
+  for(let y=ytop+20;y<ybot-20;y++){if(y>ytop+20){s+=S[(y+20)*w+x]-S[(y-21)*w+x]}const v=s/41;if(v>best){best=v;bx=x;by=y}}}
+ if(best<3)return null;
+ let L=bx,bc=-1;for(let x=Math.max(xa,bx-20);x<=Math.min(xb-1,bx+20);x++){let s=0;for(let y=by-12;y<=by+12;y++)s+=S[y*w+x];if(s>bc){bc=s;L=x}}
+ const col=y=>{let s=0;for(let x=L-3;x<=L+3;x++)s+=S[y*w+x];return s/7},sm=y=>{let s=0;for(let k=-2;k<=2;k++)s+=col(Math.min(h-1,Math.max(0,y+k)));return s/5},thr=.18*sm(by);
+ let top=by;while(top>ytop&&sm(top)>thr)top--;let bot=by;while(bot<ybot&&sm(bot)>thr)bot++;
+ const ym=Math.round((top+bot)/2),row=[];for(let x=0;x<w;x++){let s=0;for(let y=ym-8;y<=ym+8;y++)s+=g[Math.min(h-1,Math.max(0,y))*w+x];row.push(s/17)}
+ const lo=L+8,hi=Math.min(w-8,Math.round(L+.75*ppcm),xr-8),gr=[];let mg=0;
+ for(let x=lo;x<=hi;x++){const v=(row[x+5]-row[x-5])/10;gr.push([x,v]);if(v>mg)mg=v}
+ if(!gr.length||mg<=0)return null;const minH=Math.max(1,.5*mg);let apex=null;
+ for(let i=1;i<gr.length-1;i++)if(gr[i][1]>=gr[i-1][1]&&gr[i][1]>gr[i+1][1]&&gr[i][1]>=minH){apex=gr[i][0];break}
+ if(apex===null){let m=-1;gr.forEach(p=>{if(p[1]>m){m=p[1];apex=p[0]}})}
+ const xv=Math.round(L+.45*(apex-L));dbg.L=L;dbg.top=top;dbg.bot=bot;
+ return{mode:'profile',xv,apex,ym,top,bot,L,pxPerMm:RS.pxPerMm}}
+
+// Ellipse assist: the iris/cornea seen from the side is an ellipse. The user taps the eye; the dark blob there is fitted with an ellipse
+// and its centre is used as the pupil centre. The tap only selects the blob, so it need not be precise.
+function fitEllipse(pts){let mx=0,my=0;pts.forEach(p=>{mx+=p[0];my+=p[1]});mx/=pts.length;my/=pts.length;
+ const M=[[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]],v=[0,0,0,0];
+ for(const p of pts){const x=p[0]-mx,y=p[1]-my,r=[x*x,y*y,x,y];for(let i=0;i<4;i++){v[i]+=r[i];for(let j=0;j<4;j++)M[i][j]+=r[i]*r[j]}}
+ for(let i=0;i<4;i++){let k=i;for(let r=i+1;r<4;r++)if(Math.abs(M[r][i])>Math.abs(M[k][i]))k=r;const tm=M[i];M[i]=M[k];M[k]=tm;const tv=v[i];v[i]=v[k];v[k]=tv;if(Math.abs(M[i][i])<1e-12)return null;
+  for(let r=i+1;r<4;r++){const f=M[r][i]/M[i][i];for(let c=i;c<4;c++)M[r][c]-=f*M[i][c];v[r]-=f*v[i]}}
+ const s=[0,0,0,0];for(let i=3;i>=0;i--){let t=v[i];for(let c=i+1;c<4;c++)t-=M[i][c]*s[c];s[i]=t/M[i][i]}
+ const A=s[0],C=s[1],D=s[2],E=s[3];if(!(A>0&&C>0))return null;const cx=-D/(2*A),cy=-E/(2*C),k=1+A*cx*cx+C*cy*cy;if(!(k>0))return null;
+ return{cx:cx+mx,cy:cy+my,a:Math.sqrt(k/A),b:Math.sqrt(k/C)}}
+function locateEllipse(d,g0,w,h,RS,tap){
+ if(!RS||!tap)return null;const ppcm=RS.pxPerMm*10,rw=Math.round(.9*ppcm),xr=RS.xmin?Math.round(RS.xmin)-12:w-8;
+ const g=boxBlur(boxBlur(g0,w,h,2),w,h,0),x0=Math.max(4,Math.round(tap.x-rw)),x1=Math.min(w-5,xr,Math.round(tap.x+rw)),y0=Math.max(4,Math.round(tap.y-rw)),y1=Math.min(h-5,Math.round(tap.y+rw)),lw=x1-x0+1,lh=y1-y0+1;
+ if(lw<30||lh<30)return null;let best=null;
+ const mor=(a,rad,dil)=>{const o=new Uint8Array(lw*lh);for(let y=0;y<lh;y++)for(let x=0;x<lw;x++){let v=dil?0:1;for(let b=-rad;b<=rad&&(dil?!v:v);b++)for(let c=-rad;c<=rad;c++){const yy=y+b,xx=x+c,u=(yy<0||xx<0||yy>=lh||xx>=lw)?0:a[yy*lw+xx];if(dil&&u){v=1;break}if(!dil&&!u){v=0;break}}o[y*lw+x]=v}return o};
+ for(const T of[45,55,65,75,85]){const m=new Uint8Array(lw*lh);for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)if(g[(y+y0)*w+x+x0]<T)m[y*lw+x]=1;
+  const op=mor(mor(m,2,false),2,true);
+  for(const c of comps(op,lw,lh,60)){let a=1e9,b=-1,e=1e9,f=-1,sx=0,sy=0;c.forEach(t=>{const x=t%lw,y=(t/lw)|0;a=Math.min(a,x);b=Math.max(b,x);e=Math.min(e,y);f=Math.max(f,y);sx+=x;sy+=y});
+   const hh=(f-e+1)/ppcm*10,ww=(b-a+1)/ppcm*10;if(!(hh>=3.5&&hh<=14&&ww>=1&&ww<=9&&ww<hh))continue;
+   const cx=x0+sx/c.length,cy=y0+sy/c.length,dd=Math.hypot(cx-tap.x,cy-tap.y)/ppcm*10;if(dd>5)continue;
+   const fill=c.length/(Math.PI/4*(f-e+1)*(b-a+1)),sc=-dd+2*fill;if(!best||sc>best.sc)best={sc,c,lw}}}
+ if(!best)return null;const pts=[],rows={};best.c.forEach(t=>{const x=t%lw,y=(t/lw)|0;if(!rows[y])rows[y]=[x,x];else{if(x<rows[y][0])rows[y][0]=x;if(x>rows[y][1])rows[y][1]=x}});
+ for(const y in rows)if(rows[y][1]-rows[y][0]>2){pts.push([x0+rows[y][0],y0+ +y]);pts.push([x0+rows[y][1],y0+ +y])}
+ const E=pts.length>8?fitEllipse(pts):null;if(!E)return null;
+ const cx=E.cx,ym=Math.round(E.cy),top=Math.round(E.cy-E.b),bot=Math.round(E.cy+E.b),row=[];
+ for(let x=0;x<w;x++){let s=0;for(let y=ym-8;y<=ym+8;y++)s+=g[Math.min(h-1,Math.max(0,y))*w+x];row.push(s/17)}
+ const lo=Math.round(cx)+6,hi=Math.min(w-8,Math.round(cx+.7*ppcm),xr-8),gr=[];let mg=0;
+ for(let x=lo;x<=hi;x++){const v=(row[x+5]-row[x-5])/10;gr.push([x,v]);if(v>mg)mg=v}
+ if(!gr.length||mg<=0)return null;const minH=Math.max(1,.5*mg);let apex=null;
+ for(let i=1;i<gr.length-1;i++)if(gr[i][1]>=gr[i-1][1]&&gr[i][1]>gr[i+1][1]&&gr[i][1]>=minH){apex=gr[i][0];break}
+ if(apex===null){let m=-1;gr.forEach(p=>{if(p[1]>m){m=p[1];apex=p[0]}})}
+ return{mode:'profile',xv:Math.round(cx),apex,ym,top,bot,L:Math.round(cx-E.a),pxPerMm:RS.pxPerMm,via:'ellipse'}}
+/* SmartACD measurement. Input: RGBA pixels. Output: normalised marker positions and ACD in mm. */
+// Scale from a 5 cm yellow/black ruler overlay, even when it is tilted: principal axis of the yellow segments.
+function rulerScale(d,w,h,cm){
+ const st=2,gw=Math.ceil(w/st),gh=Math.ceil(h/st),m=new Uint8Array(gw*gh);
+ for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const i=4*(y*st*w+x*st);if(d[i]>200&&d[i+1]>185&&d[i+2]<95)m[y*gw+x]=1}
+ const cs=comps(m,gw,gh,250).filter(c=>c.length>250),pts=[];
+ if(cs.length<2)return null;
+ cs.forEach(c=>c.forEach(t=>pts.push([(t%gw)*st,((t/gw)|0)*st])));
+ let mx=0,my=0;pts.forEach(p=>{mx+=p[0];my+=p[1]});mx/=pts.length;my/=pts.length;
+ let sxx=0,syy=0,sxy=0;pts.forEach(p=>{const a=p[0]-mx,b=p[1]-my;sxx+=a*a;syy+=b*b;sxy+=a*b});
+ const th=.5*Math.atan2(2*sxy,sxx-syy),ux=Math.cos(th),uy=Math.sin(th);let lo=1e9,hi=-1e9;
+ pts.forEach(p=>{const t=(p[0]-mx)*ux+(p[1]-my)*uy;if(t<lo)lo=t;if(t>hi)hi=t});
+ let ytop=1e9,ybot=-1,xmin=1e9,sx=0;pts.forEach(p=>{sx+=p[0];if(p[1]<ytop)ytop=p[1];if(p[1]>ybot)ybot=p[1];if(p[0]<xmin)xmin=p[0]});const cx=sx/pts.length;
+ const len=hi-lo;return len>h*.05?{len,pxPerMm:len/(cm*10),segments:cs.length,ytop,ybot,xmin,cx}:null}
+// Remove the yellow annotation (arrow, label, ruler) so it cannot be mistaken for part of the eye.
+function stripOverlay(d,w,h){
+ const m=new Uint8Array(w*h);let any=0;
+ for(let i=0;i<w*h;i++)if(d[4*i]>185&&d[4*i+1]>165&&d[4*i+2]<115&&d[4*i]-d[4*i+2]>100){m[i]=1;any=1}
+ if(!any)return d;const r=4,o=new Uint8Array(m);
+ for(let y=0;y<h;y++){let run=0;for(let x=0;x<w;x++){run=m[y*w+x]?r+1:Math.max(0,run-1);if(run)o[y*w+x]=1}
+  run=0;for(let x=w-1;x>=0;x--){run=m[y*w+x]?r+1:Math.max(0,run-1);if(run)o[y*w+x]=1}}
+ const t=new Uint8Array(o);for(let x=0;x<w;x++){let run=0;for(let y=0;y<h;y++){run=o[y*w+x]?r+1:Math.max(0,run-1);if(run)t[y*w+x]=1}
+  run=0;for(let y=h-1;y>=0;y--){run=o[y*w+x]?r+1:Math.max(0,run-1);if(run)t[y*w+x]=1}}
+ const e=new Uint8ClampedArray(d);
+ for(let y=0;y<h;y++){let x=0;while(x<w){if(!t[y*w+x]){x++;continue}let s=x;while(x<w&&t[y*w+x])x++;
+  const L=s>0?s-1:null,R=x<w?x:null;
+  for(let k=s;k<x;k++){const a=L!==null?L:R,b=R!==null?R:L,f=(a===b)?0:(k-L)/(R-L);
+   for(let c=0;c<3;c++)e[4*(y*w+k)+c]=d[4*(y*w+a)+c]*(1-f)+d[4*(y*w+b)+c]*f}}}
+ return e}
+function measure(d0,w,h,opt={}){
+ const side=opt.side||0,rulerCm=opt.rulerCm||5,det=rulerScale(d0,w,h,rulerCm),b=opt.bar,useBar=!!(b&&(opt.forceBar||!det)),
+  RS=useBar?{pxPerMm:(b.y1-b.y0)/(b.cm*10),ytop:b.y0,ybot:b.y1,xmin:b.x-25,cx:b.x,fromBar:true}:det,d=stripOverlay(d0,w,h);
+ let g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];
+ if(opt.mode==='profile'){const P=(opt.tap&&locateEllipse(d,g,w,h,RS,opt.tap))||locateProfile(d,g,w,h,RS);
+  if(!P)return{ok:false,error:'Could not find the eye next to the ruler. Place the ruler beside the eye (cardboard model) and keep the ruler length setting correct.'};
+  const pm=P.pxPerMm;return{ok:true,mode:'profile',dir:1,pupil:{x:P.xv/w,y:P.ym/h},apex:{x:P.apex/w,y:P.ym/h},line:{x:P.xv/w,y0:P.top/h,y1:P.bot/h},
+   acd_mm:+((P.apex-P.xv)/pm).toFixed(2),chord_mm:+((P.bot-P.top)/pm).toFixed(2),scale_source:RS.fromBar?'bar':'ruler',ruler:{x:RS.cx,y0:RS.ytop,y1:RS.ybot,detected:!useBar},confidence:'check',via:P.via||'edge',width:w,height:h,pxPerMm:+pm.toFixed(2)}}
+ g=boxBlur(g,w,h,Math.max(2,Math.round(w*.004)));
+ const L=locate4(d,g,w,h)||locate3(d,g,w,h)||locate2(d,g,w,h)||locate(d,g,w,h);
+ if(!L||(side&&side!==L.dir))return{ok:false,error:'Eye not found. Retake a clear side-view photo with the cornea in focus.'};
+ const scale=RS?RS.pxPerMm:(L.v4?L.rpx/3.9:L.iris/9),fw=L.iris/w;
+ return{ok:true,dir:L.dir,pupil:{x:L.px/w,y:L.y/h},apex:{x:L.apex/w,y:L.y/h},limbus:L.xl/w,
+  acd_mm:+(Math.abs(L.px-L.apex)/scale).toFixed(2),scale_source:RS?(RS.fromBar?'bar':'ruler'):'iris-estimate',ruler:RS?{x:RS.cx,y0:RS.ytop,y1:RS.ybot,detected:!useBar}:null,
+  confidence:L.v4?((L.edgeFound&&L.pupilFound)?'ok':'low'):((fw>.05&&fw<.35)?'ok':'low'),width:w,height:h,pxPerMm:+scale.toFixed(2)};
+}
+
+/* ---- SmartACD v3: own scale bar drawn like the reference photos, live camera guide, auto-measure ---- */
+const fmtBar=(v,cm)=>cm===5?String(Math.round(v)):String(+v.toFixed(2));
+function drawBar(c,x,y0,y1,cm,u,handles){const seg=(y1-y0)/5,bw=16*u;c.save();c.shadowBlur=0;c.textAlign='center';
+ for(let i=0;i<5;i++){c.fillStyle=i%2?'#000':'#f5e600';c.fillRect(x-bw/2,y0+i*seg,bw,seg)}
+ c.strokeStyle='#000';c.lineWidth=1.4*u;c.strokeRect(x-bw/2,y0,bw,y1-y0);c.fillStyle='#f5e600';c.font='bold '+17*u+'px sans-serif';
+ for(let i=0;i<=5;i++){const v=i*cm/5,tx=(i===5?fmtBar(v,cm)+' cm':fmtBar(v,cm));c.save();c.translate(x-bw/2-7*u,y0+i*seg);c.rotate(-Math.PI/2);c.lineWidth=3*u;c.strokeStyle='#000';c.strokeText(tx,0,0);c.fillText(tx,0,0);c.restore()}
+ if(handles){c.strokeStyle='#40d0ff';c.lineWidth=2.5*u;[y0,y1,(y0+y1)/2].forEach((yy,k)=>{c.beginPath();c.arc(x,yy,(k<2?9:7)*u,0,7);c.stroke()})}c.restore()}
+function barScale(){return S.bar?(S.bar.y1-S.bar.y0)/(S.bar.cm*10):null}
+function detect(){
+ const w=cv.width,h=cv.height;ctx.drawImage(S.img,0,0,w,h);const id=ctx.getImageData(0,0,w,h),rs=rulerScale(id.data,w,h,S.rl);
+ if(rs){S.bar={x:rs.cx,y0:rs.ytop,y1:rs.ybot,cm:S.rl};S.barSet=false;S.barDetected=true}
+ else{S.barDetected=false;if(!S.bar)S.bar={x:.84*w,y0:.18*h,y1:.82*h,cm:S.rl}}
+ S.bar.cm=S.rl;
+ const r=measure(id.data,w,h,{side:S.side,rulerCm:S.rl,mode:S.view,bar:S.bar,forceBar:S.barSet,tap:S.tap});
+ const cl=stripOverlay(id.data,w,h);S.clean=null;
+ if(cl!==id.data){const c2=document.createElement('canvas');c2.width=w;c2.height=h;const x2=c2.getContext('2d'),i2=x2.createImageData(w,h);i2.data.set(cl);x2.putImageData(i2,0,0);S.clean=c2}
+ if(!r.ok){S.p=null;S.fail=r.error;return}
+ S.fail=null;S.via=r.via||'edge';S.mode=r.mode||'front';S.dir=r.dir;S.p={x:r.pupil.x*w,y:r.pupil.y*h};S.c={x:r.apex.x*w,y:r.pupil.y*h};S.apex=S.c.x;
+ S.vt=r.line?r.line.y0*h:null;S.vb=r.line?r.line.y1*h:null;S.scale=r.pxPerMm;S.sc=r.scale_source;S.loc=1;S.edge=9;S.iw=Math.abs(S.c.x-S.p.x)*2;S.conf=2;S.rul=null;render()}
+function run(){const e=$('res');if(e)e.innerHTML='<p class="mut">\u23f3 Measuring automatically\u2026</p>';const t0=S.t0;S.t0=0;
+ setTimeout(()=>{try{S.manual=false;detect();
+  if(!S.p){const e2=$('res');if(e2)e2.innerHTML='<p style="color:var(--High)">'+esc(S.fail||'Could not measure this photo.')+'</p><p class="mut">If the eye was not found, press <b>Tap the eye</b> and tap the pupil or iris once. Also check that the scale bar sits on the ruler.</p>';render0();return}
+  S.t0=t0;render();aiSuggest();
+  if(S.asv){if(S.conf===1)save();else toast('Please check the lines first, then save.')}
+ }catch(err){const e2=$('res');if(e2)e2.innerHTML='<p style="color:var(--High)">Could not measure this photo automatically ('+esc(err.message||err)+').</p>'}},30)}
+function render0(){if(!S.img)return;const w=cv.width,h=cv.height;ctx.drawImage(S.clean||S.img,0,0,w,h);if(S.bar)drawBar(ctx,S.bar.x,S.bar.y0,S.bar.y1,S.bar.cm,w/900,true)}
+function render(){if(!S.img||!S.p)return;const w=cv.width,h=cv.height,u=w/900,y=S.p.y,mm=curMM(),prof=S.mode==='profile'&&S.vt!=null;
+ ctx.clearRect(0,0,w,h);ctx.drawImage(S.clean||S.img,0,0,w,h);if(S.bar)drawBar(ctx,S.bar.x,S.bar.y0,S.bar.y1,S.bar.cm,u,true);
+ ctx.save();ctx.lineWidth=2.2*u;ctx.strokeStyle=ctx.fillStyle='#f5e600';ctx.shadowColor='#000';ctx.shadowBlur=3*u;
+ const hd=(x,yy,dx,dy)=>{const l=15*u,s=6.5*u;ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(x-dx*l-dy*s,yy-dy*l+dx*s);ctx.lineTo(x-dx*l+dy*s,yy-dy*l-dx*s);ctx.closePath();ctx.fill()};
+ const xa=S.p.x,xb=S.c.x,dr=xb>=xa?1:-1;
+ ctx.beginPath();ctx.moveTo(xa,y);ctx.lineTo(xb+dr*(15+34)*u,y);ctx.stroke();hd(xa,y,dr,0);hd(xb,y,-dr,0);
+ ctx.font='bold '+25*u+'px sans-serif';ctx.textAlign=dr>0?'left':'right';ctx.fillText((mm/10).toFixed(2)+' cm',xb+dr*(15+42)*u,y+9*u);ctx.textAlign='left';
+ if(prof){ctx.beginPath();ctx.moveTo(xa,S.vt);ctx.lineTo(xa,S.vb);ctx.stroke();hd(xa,S.vt,0,1);hd(xa,S.vb,0,-1);
+  const cm=Math.abs(S.vb-S.vt)/S.scale/10;ctx.save();ctx.translate(xa-12*u,S.vb+8*u);ctx.rotate(-Math.PI/2);ctx.textAlign='left';ctx.fillText(cm.toFixed(2)+' cm',0,0);ctx.restore()}
+ ctx.shadowBlur=0;const dot=(x,yy,c,r)=>{ctx.strokeStyle=c;ctx.lineWidth=2.5*u;ctx.beginPath();ctx.arc(x,yy,r*u,0,7);ctx.stroke()};
+ dot(xa,y,'#3cff78',9);dot(xb,y,'#ff5050',9);if(prof){dot(xa,S.vt,'#40d0ff',6);dot(xa,S.vb,'#40d0ff',6)}
+ ctx.restore();showRes(1)}
+cv.onpointerdown=e=>{if(!S.img)return;if(S.tapMode){const q0=pos(e);S.tap={x:q0.x,y:q0.y};S.tapMode=false;toast('Measuring around the tapped eye...');run();return}const q=pos(e),u=cv.width/900,hs=[];
+ if(S.p){hs.push(['p',S.p.x,S.p.y],['c',S.c.x,S.p.y]);if(S.mode==='profile'&&S.vt!=null)hs.push(['t',S.p.x,S.vt],['b',S.p.x,S.vb])}
+ if(S.bar)hs.push(['b0',S.bar.x,S.bar.y0],['b1',S.bar.x,S.bar.y1],['bm',S.bar.x,(S.bar.y0+S.bar.y1)/2]);
+ let b=null,bd=1e9;hs.forEach(([k,x,yy])=>{const dd=Math.hypot(q.x-x,q.y-yy);if(dd<bd){bd=dd;b=k}});S.drag=bd<70*u?b:null;
+ if(S.drag==='bm')S.off={x:q.x-S.bar.x,y:q.y-(S.bar.y0+S.bar.y1)/2};if(S.drag)cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!S.drag)return;const q=pos(e),d=S.drag;
+ if(d==='p'){S.p.x=q.x;S.p.y=q.y;S.c.y=q.y}else if(d==='c'){S.c.x=q.x;S.apex=q.x}else if(d==='t')S.vt=q.y;else if(d==='b')S.vb=q.y;
+ else{if(d==='b0')S.bar.y0=Math.min(q.y,S.bar.y1-30);else if(d==='b1')S.bar.y1=Math.max(q.y,S.bar.y0+30);else{const L=S.bar.y1-S.bar.y0,cy=q.y-S.off.y;S.bar.x=q.x-S.off.x;S.bar.y0=cy-L/2;S.bar.y1=cy+L/2}
+  S.barSet=true;S.scale=barScale()}
+ if(S.p)render();else render0()};
+const _sr=showRes;showRes=function(sp){_sr(sp);const e=$('res');if(!e||!S.p)return;
+ const prof=S.mode==='profile'&&S.vt!=null,hm=Math.abs(S.c.x-S.p.x)/S.scale,calib=S.barDetected||S.barSet;
+ let html='<div class="row" style="margin-top:0"><span><b>Pupil centre \u2192 corneal surface</b> '+(hm/10).toFixed(2)+' cm</span>'+(prof?'<span><b>Vertical chord</b> '+(Math.abs(S.vb-S.vt)/S.scale/10).toFixed(2)+' cm</span>':'')+'</div>';
+ if(!calib)html+='<p style="color:var(--High)">\u26a0 Scale not aligned yet. Drag the blue ends of the scale bar onto the 0 and '+S.rl+' cm marks of the ruler in the photo.</p>';
+ if(prof&&!D.set.off){html+='<p style="color:var(--High)">\u26a0 A side-profile height is not clinical ACD yet. Risk and alerts stay off until you calibrate against IOLMaster (Admin \u203a Settings \u203a calibration offset).</p>';
+  const p=e.querySelector('.pill');if(p){p.textContent='Uncalibrated';p.style.background='var(--Uncal)';const s2=p.nextElementSibling;if(s2)s2.remove()}const b=e.querySelector('.bar');if(b)b.remove();e.querySelectorAll('svg').forEach(s=>s.remove())}
+ if(prof)html+=S.via==='ellipse'?'<p class="mut">Pupil centre = centre of the ellipse fitted to the tapped eye (the eye seen from the side is an ellipse).</p>':'<p class="mut">If the dots are not on the eye, press <b>Tap the eye</b> and tap the pupil or iris once.</p>';
+ html+='<p class="mut">Green dot: pupil centre'+(prof?' (middle of the vertical line at the iris plane)':'')+'. Red dot: corneal surface (apex). '+(prof?'Blue dots on the photo: ends of the vertical line. ':'')+'Drag any dot, or the scale bar, to correct it.</p>';
+ e.insertAdjacentHTML('afterbegin',html)};
+const _save=save;save=function(){const unc=S.mode==='profile'&&!D.set.off,t=D.set.t.slice();if(unc)D.set.t=[101,101,101];try{_save()}finally{D.set.t=t}
+ const m=D.M[D.M.length-1];if(m&&m.ts){m.mode=S.mode;if(S.vt!=null)m.chord=+(Math.abs(S.vb-S.vt)/S.scale).toFixed(2);if(unc){m.cat='Uncal';m.pct=0}
+  try{const t2=document.createElement('canvas');t2.width=480;t2.height=Math.round(480*cv.height/cv.width);t2.getContext('2d').drawImage(cv,0,0,t2.width,t2.height);m.ann=t2.toDataURL('image/jpeg',.6)}catch(e){}persist()}};
+function dlImg(){if(!S.img)return toast('Take or upload a photo first');const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='smartacd_'+Date.now()+'.png';a.click()}
+/* live camera with the vertical scale bar guide */
+let camTimer=null;
+function camGuide(){const o=$('camo'),v=$('camv');if(!o||!v)return;if(o.width!==v.clientWidth||o.height!==v.clientHeight){o.width=v.clientWidth;o.height=v.clientHeight}
+ const c=o.getContext('2d'),u=o.width/900;c.clearRect(0,0,o.width,o.height);drawBar(c,S.fb.x*o.width,S.fb.y0*o.height,S.fb.y1*o.height,S.rl,u,true)}
+async function openCam(){
+ try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});S.stream=st;
+  const stage=$('stage');cv.hidden=true;$('empty').hidden=true;let w=$('camw');if(w)w.remove();w=document.createElement('div');w.id='camw';w.style.cssText='position:relative;display:inline-block;max-width:100%';
+  w.innerHTML='<video id="camv" playsinline muted autoplay style="max-width:100%;max-height:72vh;border-radius:8px;display:block"></video><canvas id="camo" style="position:absolute;left:0;top:0;touch-action:none"></canvas><div style="position:absolute;bottom:8px;left:0;right:0;display:flex;gap:8px;justify-content:center"><button type="button" onclick="capCam()">Capture photo</button><button type="button" class="o" style="background:#0f2236" onclick="closeCam()">Close</button></div>';
+  stage.appendChild(w);const v=$('camv');v.srcObject=st;v.play&&v.play();clearInterval(camTimer);camTimer=setInterval(camGuide,120);
+  const o=$('camo');let dg=null;o.onpointerdown=e=>{const r=o.getBoundingClientRect(),X=(e.clientX-r.left)/r.width,Y=(e.clientY-r.top)/r.height,b=S.fb,hs=[['b0',b.y0],['b1',b.y1],['bm',(b.y0+b.y1)/2]];let k=null,bd=.08;
+   hs.forEach(([n,yy])=>{const dd=Math.hypot((X-b.x)*r.width,(Y-yy)*r.height)/r.height;if(dd<bd){bd=dd;k=n}});dg=k;if(k){S.fOff={x:X-b.x,y:Y-(b.y0+b.y1)/2};o.setPointerCapture(e.pointerId)}};
+  o.onpointermove=e=>{if(!dg)return;const r=o.getBoundingClientRect(),X=(e.clientX-r.left)/r.width,Y=(e.clientY-r.top)/r.height,b=S.fb;
+   if(dg==='b0')b.y0=Math.min(Y,b.y1-.1);else if(dg==='b1')b.y1=Math.max(Y,b.y0+.1);else{const L=b.y1-b.y0,cy=Y-S.fOff.y;b.x=X-S.fOff.x;b.y0=cy-L/2;b.y1=cy+L/2}};
+  o.onpointerup=()=>dg=null;say(VO[A.lang][0])}
+ catch(e){toast('Camera not available here. Use Capture or Upload instead.')}}
+function closeCam(){clearInterval(camTimer);if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}const w=$('camw');if(w)w.remove();if(S.img){cv.hidden=false}else{const e=$('empty');if(e)e.hidden=false}}
+function capCam(){const v=$('camv');if(!v||!v.videoWidth)return toast('Camera is not ready yet');const k=Math.min(1,MAXW/v.videoWidth);cv.width=Math.round(v.videoWidth*k);cv.height=Math.round(v.videoHeight*k);ctx.drawImage(v,0,0,cv.width,cv.height);
+ const c2=document.createElement('canvas');c2.width=cv.width;c2.height=cv.height;c2.getContext('2d').drawImage(cv,0,0);S.img=c2;
+ S.bar={x:S.fb.x*cv.width,y0:S.fb.y0*cv.height,y1:S.fb.y1*cv.height,cm:S.rl};S.barSet=true;closeCam();cv.hidden=false;S.t0=Date.now();const rd=$('redo');if(rd)rd.disabled=false;run()}
+const _load=load;load=function(f){S.tap=null;S.tapMode=false;_load(f)};
+</script><script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script></body></html>
