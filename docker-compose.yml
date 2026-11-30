@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: smartacd, POSTGRES_PASSWORD: smartacd, POSTGRES_DB: smartacd }
+    volumes: [pgdata:/var/lib/postgresql/data]
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://smartacd:smartacd@db:5432/smartacd
+      JWT_SECRET: change-this-to-a-long-random-string
+      INVITE_CODE: choose-a-secret-code
+    ports: ["3000:3000"]
+    depends_on: [db]
+volumes: { pgdata: {} }
